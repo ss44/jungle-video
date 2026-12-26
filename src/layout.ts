@@ -307,6 +307,7 @@ export function resolveShopperPosition(
   obstacles: ShopperObstacle[],
   margin = 0.45,
 ) {
+  let collided = false
   for (const { x, z, w, d, a } of obstacles) {
     const cos = Math.cos(-a)
     const sin = Math.sin(-a)
@@ -317,6 +318,7 @@ export function resolveShopperPosition(
     const ddx = w / 2 + margin - Math.abs(lx)
     const ddz = d / 2 + margin - Math.abs(lz)
     if (ddx <= 0 || ddz <= 0) continue
+    collided = true
     if (ddx < ddz) lx += (lx < 0 ? -1 : 1) * ddx
     else lz += (lz < 0 ? -1 : 1) * ddz
     const wcos = Math.cos(a)
@@ -324,4 +326,5 @@ export function resolveShopperPosition(
     pos.x = x + lx * wcos - lz * wsin
     pos.z = z + lx * wsin + lz * wcos
   }
+  return collided
 }
