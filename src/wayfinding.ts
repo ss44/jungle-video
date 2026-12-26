@@ -47,7 +47,7 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
     c.fillStyle = [accent, '#ff812d', '#fe4251'][i]!
     c.fillRect(430, 100 + 7 * i, 307, 5)
   }
-  plan.racks.forEach(({ x, z, angle, code, label: name, detail }, i) => {
+  plan.racks.forEach(({ x, z, angle, code, label: name, category, detail }, i) => {
     c.save()
     c.translate(208 + x * scaleX, 216 + z * scaleZ)
     c.rotate(-angle)
@@ -59,9 +59,16 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
     c.textAlign = 'center'
     label(c, code, 0, 0, 23, night, 27)
     c.restore()
-    const y = plan.demo ? 151 + 39 * i : 170 + 88 * i
-    label(c, code, 430, y, 27, accent, 32)
-    label(c, detail || name, 474, y, plan.demo ? 26 : 32, paper, 268)
+    if (plan.demo) {
+      const y = 151 + 39 * i
+      label(c, code, 430, y, 27, accent, 32)
+      label(c, detail || name, 474, y, 26, paper, 268)
+    } else {
+      const y = 166 + 88 * i
+      label(c, code, 430, y, 27, accent, 32)
+      label(c, category || name, 474, y - 13, 28, accent, 268)
+      label(c, detail || name, 474, y + 17, 22, paper, 268)
+    }
   })
   if (viewer) {
     c.save()

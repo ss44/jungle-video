@@ -317,7 +317,7 @@ function buildAisle(
       if (i % 2 === 0) wallMap(wall, 0)
     }
     const slots = items.map((item) => ({ item, ...floor.locate(item.id) }))
-    plan.racks.forEach(({ x, z, angle, label, detail }, side) => {
+    plan.racks.forEach(({ x, z, angle, label, category, detail }, side) => {
       const cases = slots.filter((slot) => slot.shelf === side)
       if (!cases.length) return
       const rack = group(x, 0, z, angle)
@@ -326,7 +326,7 @@ function buildAisle(
       shelf(rack, 3.16, height, 0.74)
       for (let row = 0; row < rows; row++) plank(rack, plankBaseY + row * rowHeight, 3.08, 0.76)
       for (const slot of cases) tape(rack, slot.item.id, slot.x, slot.y, 0.325)
-      const sign = index + 1 + ' · ' + label + ' · ' + detail
+      const sign = [index + 1, label, category, detail].filter(Boolean).join(' · ')
       if (detailed) header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, 0.83, true)
       else box(rack, 0, height + 0.143, 0, 3.24, 0.35, 0.83, blue)
       box(rack, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)

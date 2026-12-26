@@ -29,10 +29,37 @@ export function mediaLabel(items: PlexMovie[]) {
   return hasShow ? 'TV' : 'Movies'
 }
 
+export function primaryCategory(item: Pick<PlexMovie, 'genre' | 'type'>) {
+  const first = item.genre?.split(' / ')[0]?.trim()
+  if (first) return first
+  return item.type === 'show' ? 'TV' : 'Movie'
+}
+
+export function categories(items: PlexMovie[]) {
+  const list: string[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    const cat = primaryCategory(item)
+    if (cat && !seen.has(cat)) {
+      seen.add(cat)
+      list.push(cat)
+    }
+  }
+  return list
+}
+
+export function categorySummary(items: PlexMovie[]) {
+  const list = categories(items)
+  if (!list.length) return ''
+  if (list.length === 1) return list[0]!
+  if (list.length === 2) return list[0]! + ' / ' + list[1]!
+  return list[0]! + ' – ' + list.at(-1)!
+}
+
 export function genre(items: PlexMovie[]) {
   const counts = new Map<string, number>()
   for (const item of items) {
-    const name = item.genre.split(' / ')[0] ?? ''
+    const name = item.genre?.split(' / ')[0]?.trim() ?? ''
     if (!name) continue
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
@@ -131,6 +158,7 @@ export class Floor {
     const y = this.items[b]
     if (!x || !y) return a - b
     return (
+      alphabetical(primaryCategory(x), primaryCategory(y)) ||
       alphabetical(x.title, y.title) ||
       alphabetical(x.year ?? '', y.year ?? '') ||
       alphabetical(x.key, y.key) ||
@@ -159,7 +187,12 @@ export class Floor {
       const old = this.items[id]
       if (old && (Object.keys(item) as (keyof PlexMovie)[]).every((k) => item[k] === old[k])) continue
       if (!old) additions.push(id)
-      else if (old.title !== item.title || old.year !== item.year || old.edition !== item.edition)
+      else if (
+        primaryCategory(old) !== primaryCategory(item) ||
+        old.title !== item.title ||
+        old.year !== item.year ||
+        old.edition !== item.edition
+      )
         resort = true
       else if (this.ranks[id] !== undefined) {
         const idx = this.aisle(id)

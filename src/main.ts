@@ -535,8 +535,9 @@ async function start() {
       const button = document.createElement('button')
       const code = document.createElement('b')
       code.textContent = rack.code
-      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + rack.detail)
-      button.append(code, plan.demo ? rack.label : rack.detail)
+      const text = plan.demo ? rack.label : [rack.category, rack.detail].filter(Boolean).join(' · ')
+      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + text)
+      button.append(code, text)
       button.onclick = () => {
         travel.close()
         audio.playEffect('teleport')

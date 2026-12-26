@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { Floor, fixtures, mediaLabel, spacing } from '../src/floor'
-import { Layout, floorPlan, resolveShopperPosition } from '../src/layout'
+import { Floor, categorySummary, fixtures, mediaLabel, spacing } from '../src/floor'
+import { Layout, floorPlan } from '../src/layout'
+import { resolveShopperPosition } from '../src/layout'
 import type { PlexMovie } from '../src/plex'
 
 function titles(size: number) {
@@ -98,6 +99,44 @@ test('shopper obstacle resolution pushes shoppers clear of angled generated rack
   const pos = { x: 0, z: -0.38 }
   resolveShopperPosition(pos, [{ x: 0, z: -0.38, w: 3.16, d: 0.74, a: 0 }], 0.45)
   expect(Math.abs(pos.z + 0.38)).toBeGreaterThanOrEqual(0.74 / 2 + 0.44)
+})
+
+test('titles are grouped by primary category and sorted alphabetically within each category', () => {
+  const floor = new Floor('movie')
+  const mixed = [
+    { key: '1', type: 'movie', title: 'Zorro', genre: 'Action / Adventure', id: -1 },
+    { key: '2', type: 'movie', title: 'Alien', genre: 'Sci-Fi / Horror', id: -1 },
+    { key: '3', type: 'movie', title: 'Die Hard', genre: 'Action', id: -1 },
+    { key: '4', type: 'movie', title: 'Airplane!', genre: 'Comedy', id: -1 },
+    { key: '5', type: 'movie', title: 'Blade Runner', genre: 'Sci-Fi', id: -1 },
+    { key: '6', type: 'movie', title: 'Caddyshack', genre: 'Comedy', id: -1 },
+  ] as PlexMovie[]
+  floor.stock(mixed)
+  expect(floor.order.map((id) => floor.items[id]!.title)).toEqual([
+    'Die Hard',
+    'Zorro',
+    'Airplane!',
+    'Caddyshack',
+    'Alien',
+    'Blade Runner',
+  ])
+  // Updating a title's genre moves it to the matching category in alphabetical order, keeping its ID.
+  const alienId = floor.order[4]!
+  floor.stock([{ ...floor.items[alienId]!, genre: 'Action / Sci-Fi' }])
+  expect(floor.items[alienId]!.id).toBe(alienId)
+  expect(floor.order.map((id) => floor.items[id]!.title)).toEqual([
+    'Alien',
+    'Die Hard',
+    'Zorro',
+    'Airplane!',
+    'Caddyshack',
+    'Blade Runner',
+  ])
+  const layout = new Layout(() => 0.15)
+  layout.extend(1)
+  const plan = floorPlan(layout, 0, floor)
+  expect(plan.racks[0]!.category).toBe('Action – Sci-Fi')
+  expect(categorySummary(floor.contents(0).slice(0, 3))).toBe('Action')
 })
 
 test('occupied aisle helpers label mixed aisles accurately', () => {

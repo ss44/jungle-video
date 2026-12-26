@@ -3,7 +3,14 @@ import type { Movie } from './catalog'
 import { matchPopularInLibrary, type DiscoveryTitle, type PopularMatch } from './discovery'
 import { createInviteLink, matchInviteInCollection, type ShelfInvite } from './invite'
 import type { PlexMovie } from './plex'
-import { genre, mediaLabel, shelfNames, type Floor } from './floor'
+import {
+  alphabetical,
+  categorySummary,
+  mediaLabel,
+  primaryCategory,
+  shelfNames,
+  type Floor,
+} from './floor'
 import { clearFavorites, saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
@@ -17,7 +24,10 @@ export function fillDirectory(select: HTMLSelectElement, floor: Floor) {
     const last = items.at(-1)!
     const span = first === last ? first.title : `${first.title} – ${last.title}`
     options.push(
-      new Option(`Aisle ${i + 1} · ${mediaLabel(items)} · ${span} · ${genre(items)}`, String(i)),
+      new Option(
+        `Aisle ${i + 1} · ${categorySummary(items)} · ${mediaLabel(items)} · ${span}`,
+        String(i),
+      ),
     )
   }
   select.replaceChildren(...options)
@@ -37,7 +47,7 @@ type LibraryTab =
   | 'invite'
   | 'list'
 
-type SortMode = 'title-asc' | 'title-desc' | 'year-desc' | 'recent' | 'rating'
+type SortMode = 'category-asc' | 'title-asc' | 'title-desc' | 'year-desc' | 'recent' | 'rating'
 
 function isPlexMovie(item: Movie | DiscoveryTitle | PlexMovie): item is PlexMovie {
   return 'key' in item && 'type' in item
@@ -150,7 +160,10 @@ export function setupLibrary(
     if (collection.floor && jump) {
       const { aisle, shelf, row } = collection.floor.locate(id)
       const shelfName = shelfNames[shelf] ?? `Shelf ${String.fromCharCode(65 + shelf)}`
-      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfName} · Row ${row + 1}`
+      const item = collection.items[id]
+      const cat = item && isPlexMovie(item) ? primaryCategory(item) : ''
+      locate.textContent =
+        `Find on shelf · Aisle ${aisle + 1} · ${shelfName} · Row ${row + 1}` + (cat ? ` · ${cat}` : '')
       locate.onclick = () => visit(aisle, id)
     }
   }
@@ -475,18 +488,20 @@ export function setupLibrary(
     })
 
     // Apply explicit sort (skip overriding ranked order on Most Popular / Continue / Recent / Picks unless user picked a non-default sort).
-    const sortMode = (collection.connection ? sortSelect.value : 'title-asc') as SortMode
+    const sortMode = (collection.connection ? sortSelect.value : 'category-asc') as SortMode
     const preserveSpecialOrder =
       (activeTab === 'popular' ||
         activeTab === 'continue' ||
         activeTab === 'recent' ||
         activeTab === 'picks') &&
-      sortMode === 'title-asc'
+      sortMode === 'category-asc'
     if (collection.connection && activeTab !== 'list' && !preserveSpecialOrder) {
       const plexItems = collection.items
       ids = [...ids]
-      if (sortMode === 'title-desc') {
-        ids.sort((a, b) => (plexItems[b]?.title ?? '').localeCompare(plexItems[a]?.title ?? ''))
+      if (sortMode === 'title-asc') {
+        ids.sort((a, b) => alphabetical(plexItems[a]?.title ?? '', plexItems[b]?.title ?? ''))
+      } else if (sortMode === 'title-desc') {
+        ids.sort((a, b) => alphabetical(plexItems[b]?.title ?? '', plexItems[a]?.title ?? ''))
       } else if (sortMode === 'year-desc') {
         ids.sort((a, b) => Number(plexItems[b]?.year || 0) - Number(plexItems[a]?.year || 0))
       } else if (sortMode === 'recent') {
@@ -582,7 +597,7 @@ export function setupLibrary(
     input.value = ''
     page = 0
     if (!list) {
-      sortSelect.value = 'title-asc'
+      sortSelect.value = 'category-asc'
       typeSelect.value = 'all'
       watchedSelect.value = 'all'
       genreSelect.value = ''

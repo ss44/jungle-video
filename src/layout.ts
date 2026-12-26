@@ -1,4 +1,13 @@
-import { depth, fixtures, spacing, alphabetical, range, shelfNames, type Floor } from './floor'
+import {
+  depth,
+  fixtures,
+  spacing,
+  alphabetical,
+  categorySummary,
+  range,
+  shelfNames,
+  type Floor,
+} from './floor'
 import type { Collection } from './collection'
 import { catalog } from './catalog'
 
@@ -126,7 +135,12 @@ export class Layout {
   }
 }
 
-export type Destination = Pose & { label: string; code: string; detail: string }
+export type Destination = Pose & {
+  label: string
+  code: string
+  category: string
+  detail: string
+}
 export type Plan = {
   title: string
   theme: number
@@ -155,6 +169,7 @@ export function floorPlan(
         z: rack.z,
         angle: rack.angle,
         code: String(i + 1),
+        category: rack.label,
         detail: '',
         label: rack.label,
       })),
@@ -169,6 +184,7 @@ export function floorPlan(
       ...rack,
       code: name.at(-1) ?? String(i + 1),
       label: name,
+      category: categorySummary(cases),
       detail: range(cases),
     })
   })
