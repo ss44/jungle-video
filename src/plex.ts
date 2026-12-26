@@ -27,7 +27,21 @@ export type Server = {
 }
 export type Section = { key: string; title: string; type: 'movie' | 'show' }
 export type Connection = { server: Server; origin: string; sections: Section[] }
-export type PlexMovie = Movie & { key: string; thumb?: string; url: string }
+export type Video = {
+  key: string
+  title: string
+  url: string
+  duration: number
+  offset: number
+  watched: boolean
+}
+export type Episode = Video & {
+  season: number
+  number: number
+  summary: string
+  lastViewed: number
+}
+export type PlexMovie = Movie & Video & { type: Section['type']; thumb?: string }
 type Container = { Directory?: Section[]; Metadata?: Metadata[]; totalSize?: number; offset?: number }
 type Metadata = {
   ratingKey: string
@@ -39,6 +53,11 @@ type Metadata = {
   Genre?: { tag: string }[]
   duration?: number
   childCount?: number
+  parentIndex?: number
+  index?: number
+  viewCount?: number
+  viewOffset?: number
+  lastViewedAt?: number
 }
 
 async function request(
@@ -167,14 +186,29 @@ export async function connect(server: Server, signal: AbortSignal): Promise<Conn
   )
 }
 
-function movie(m: Metadata, index: number, connection: Connection, section: Section): PlexMovie {
-  const seasons = m.childCount
+function video(m: Metadata, connection: Connection): Video {
   const key = String(m.ratingKey)
-  const path = encodeURIComponent('/library/metadata/' + key)
+  const duration = Math.max(0, Number(m.duration) || 0)
+  const offset = Math.max(0, Math.floor(Number(m.viewOffset) || 0))
   return {
-    id: index,
     key,
     title: m.title || 'Untitled',
+    duration,
+    offset: duration && offset >= duration ? 0 : offset,
+    watched: Number(m.viewCount) > 0,
+    url:
+      'https://app.plex.tv/desktop/#!/server/' +
+      encodeURIComponent(connection.server.clientIdentifier) +
+      '/details?key=' +
+      encodeURIComponent('/library/metadata/' + key),
+  }
+}
+function movie(m: Metadata, index: number, connection: Connection, section: Section): PlexMovie {
+  const seasons = m.childCount
+  return {
+    ...video(m, connection),
+    type: section.type,
+    id: index,
     year: String(m.year || ''),
     rating: m.contentRating || '',
     genre:
@@ -191,20 +225,10 @@ function movie(m: Metadata, index: number, connection: Connection, section: Sect
           : '',
     summary: m.summary || 'No synopsis available.',
     thumb: m.thumb,
-    url:
-      'https://app.plex.tv/desktop/#!/server/' +
-      encodeURIComponent(connection.server.clientIdentifier) +
-      '/details?key=' +
-      path,
   }
 }
-export async function readLibrary(
-  connection: Connection,
-  section: Section,
-  signal: AbortSignal,
-  progress: (count: number, total?: number) => void,
-) {
-  const items: PlexMovie[] = []
+
+async function* pages(connection: Connection, path: string, signal: AbortSignal) {
   const seen = new Set<string>()
   let offset = 0
   const size = 200
@@ -212,10 +236,9 @@ export async function readLibrary(
     const query = new URLSearchParams({
       'X-Plex-Container-Start': String(offset),
       'X-Plex-Container-Size': String(size),
-      sort: 'titleSort:asc',
     })
     const response = await request(
-      connection.origin + '/library/sections/' + section.key + '/all?' + query,
+      connection.origin + path + (path.includes('?') ? '&' : '?') + query,
       signal,
       connection.server.accessToken,
       'GET',
@@ -225,19 +248,52 @@ export async function readLibrary(
     const container: Container = (await response.json()).MediaContainer
     const rows = container.Metadata ?? []
     if (!rows.length) break
-    const before = items.length
+    const before = seen.size
     for (const row of rows) {
-      if (!row.ratingKey || seen.has(String(row.ratingKey))) continue
+      if (!/^\d+$/.test(String(row.ratingKey)) || seen.has(String(row.ratingKey))) continue
       seen.add(String(row.ratingKey))
-      items.push(movie(row, items.length, connection, section))
+      yield { row, total: container.totalSize }
     }
     offset += rows.length
-    progress(items.length, container.totalSize)
     if (container.totalSize != null ? offset >= container.totalSize : rows.length < size) break
-    if (before === items.length)
+    if (before === seen.size)
       throw new PlexError('The server repeated a page. Refresh this library to continue.')
   }
+}
+export async function readLibrary(
+  connection: Connection,
+  section: Section,
+  signal: AbortSignal,
+  progress: (count: number, total?: number) => void,
+) {
+  const items: PlexMovie[] = []
+  const path = '/library/sections/' + section.key + '/all?sort=titleSort%3Aasc'
+  for await (const { row, total } of pages(connection, path, signal)) {
+    items.push(movie(row, items.length, connection, section))
+    if (items.length % 200 === 0 || items.length === total) progress(items.length, total)
+  }
   return items
+}
+
+export async function episodes(connection: Connection, key: string, signal: AbortSignal) {
+  const entries: Episode[] = []
+  for await (const { row } of pages(connection, '/library/metadata/' + key + '/allLeaves', signal)) {
+    entries.push({
+      ...video(row, connection),
+      season: Number(row.parentIndex ?? 1),
+      number: Number(row.index ?? entries.length + 1),
+      summary: row.summary || '',
+      lastViewed: Number(row.lastViewedAt) || 0,
+    })
+  }
+  return entries.sort((a, b) => a.season - b.season || a.number - b.number)
+}
+
+export function suggestedEpisode(episodes: Episode[]) {
+  const regular = episodes.filter((e) => e.season !== 0)
+  const choices = regular.length ? regular : episodes
+  const resume = choices.filter((e) => e.offset > 0).sort((a, b) => b.lastViewed - a.lastViewed)[0]
+  return resume ?? choices.find((e) => !e.watched) ?? choices[0]
 }
 
 export async function getPoster(connection: Connection, thumb: string, signal: AbortSignal) {
