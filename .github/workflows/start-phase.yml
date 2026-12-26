@@ -1,0 +1,39 @@
+name: Start a future phase
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Choose a roadmap phase
+        type: choice
+        required: true
+        options:
+          - '2 - Playback and TV navigation'
+          - '3 - Scalable stores and bigger libraries'
+          - '4 - Accounts, privacy and discovery'
+          - '5 - Store atmosphere and accessibility'
+          - '6 - Reliability and release operations'
+      preview:
+        description: Preview the checklist without creating an issue
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: start-phase-${{ inputs.phase }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or reuse the phase checklist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTION: ${{ inputs.phase }}
+          PREVIEW: ${{ inputs.preview }}
+        run: PHASE="${SELECTION%% *}" node scripts/start-phase.mjs
