@@ -296,13 +296,14 @@ test('only a responding, linked player can receive an explicit episode queue and
   async function connect() {
     await player.selectOption('')
     await player.selectOption('den')
+    await expect(status).toContainText('48 hours')
     await expect(page.locator('#resume')).toBeVisible()
     await expect(page.locator('#resume')).toContainText('12:25')
   }
   await connect()
   expect(queues).toHaveLength(0)
   await page.locator('#resume').click()
-  await expect(status).toContainText('Couldn’t confirm')
+  await expect(status).toContainText('could not authorize')
   expect(commands).toHaveLength(0)
   await expect(page.locator('#watch')).toBeVisible()
   await connect()

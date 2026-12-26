@@ -1,6 +1,6 @@
 import { el } from './dom'
 import { checkPlayer, players, sendPlayback, type Player } from './companion'
-import { type Connection, type Video } from './plex'
+import { PlexError, type Connection, type Video } from './plex'
 
 export function remoteControls() {
   const find = el<HTMLButtonElement>('#findPlayer')
@@ -42,7 +42,8 @@ export function remoteControls() {
       try {
         await checkPlayer(connection, player, task)
         task.throwIfAborted()
-        status.textContent = 'Starting a new queue replaces current playback on this device.'
+        status.textContent =
+          'Playing replaces the current queue and gives this device your server access for up to 48 hours. Only use a trusted player.'
         controls.hidden = false
         resume.hidden = !selected.offset
         resume.textContent = 'Resume at ' + position
@@ -61,8 +62,10 @@ export function remoteControls() {
         await sendPlayback(connection, player, selected, offset, task)
         task.throwIfAborted()
         status.textContent = 'Playback request sent to ' + player.name + '.'
-      } catch {
-        if (!task.aborted) status.textContent = 'Couldn’t confirm playback. ' + failed
+      } catch (error) {
+        if (task.aborted) return
+        const reason = error instanceof PlexError ? error.message : 'Check the player before retrying.'
+        status.textContent = 'Couldn’t confirm playback. ' + reason + ' You can still open Plex Web.'
       } finally {
         if (!task.aborted) {
           device.disabled = find.disabled = false
