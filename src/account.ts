@@ -1,4 +1,4 @@
-import { el } from './library'
+import { el } from './dom'
 import {
   beginLogin,
   discover,

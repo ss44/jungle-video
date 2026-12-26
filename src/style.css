@@ -751,3 +751,179 @@ h1 {
     right: 60px;
   }
 }
+
+.tape-info {
+  display: contents;
+}
+#viewing {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+#viewing a {
+  text-decoration: none;
+}
+#viewing button:focus-visible,
+#viewing select:focus-visible,
+#viewing a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.episode-heading,
+#progress,
+.episode-pickers {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.episode-heading {
+  font-size: 14px;
+  margin: 14px 0 8px;
+  color: #c7d4ee;
+  min-height: 30px;
+}
+#upNext,
+#retryEpisodes,
+#native {
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 15px;
+  background: none;
+}
+#upNext:disabled {
+  color: #adbad6;
+  cursor: default;
+}
+#retryEpisodes {
+  margin-bottom: 10px;
+}
+.episode-pickers select {
+  height: 44px;
+  min-width: 0;
+  background: #1c2944;
+  border: var(--line);
+  border-radius: 9px;
+  color: white;
+  font: 600 15px Barlow;
+  padding: 0 9px;
+  text-overflow: ellipsis;
+}
+#season {
+  width: 116px;
+  flex-shrink: 0;
+}
+#episode {
+  flex: 1;
+}
+#episodeDetails {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+#episodeDetails p,
+#episodeState {
+  color: #cfdaed;
+  font-size: 15px;
+  line-height: 1.45;
+  max-height: 7.25em;
+  overflow: auto;
+  margin: 6px 0 12px;
+  overscroll-behavior: contain;
+}
+#progress {
+  color: #d5def1;
+  font-size: 14px;
+  white-space: nowrap;
+  margin: 12px 0 16px;
+}
+#progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border: 0;
+  appearance: none;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #354761;
+  accent-color: var(--gold);
+}
+#progress progress::-webkit-progress-bar {
+  background: #354761;
+}
+#progress progress::-webkit-progress-value {
+  background: var(--gold);
+}
+#native {
+  display: block;
+  text-align: center;
+  margin: 16px auto 6px;
+}
+#inspect:has(#viewing:not([hidden])) .tape-info {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  min-width: 0;
+  width: min(420px, 90vw);
+}
+#inspect:has(#viewing:not([hidden])) .detail {
+  padding: 46px 0 10px;
+}
+#inspect:has(#viewing:not([hidden])) .detail h1 {
+  margin: 16px 0 5px;
+}
+@media (min-width: 860px) {
+  #inspect:has(#viewing:not([hidden])) .detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4vw;
+    width: min(92vw, 1100px);
+    padding: 50px 0;
+  }
+  #inspect:has(#viewing:not([hidden])) .stage {
+    gap: min(2.3vw, 38px);
+  }
+  #inspect:has(#viewing:not([hidden])) #case {
+    width: min(27vw, 43dvh, 360px);
+    font-size: min(1.35vw, 2.15dvh, 18px);
+  }
+  #inspect:has(#viewing:not([hidden])) .tape-info {
+    width: 100%;
+    max-width: 420px;
+    text-align: left;
+    align-items: stretch;
+  }
+  #inspect:has(#viewing:not([hidden])) .detail h1 {
+    text-align: left;
+    font-size: clamp(32px, 3.6vw, 54px);
+    line-height: 1.08;
+  }
+  #inspect:has(#viewing:not([hidden])) .actions {
+    margin: 22px 0 16px;
+  }
+  #inspect:has(#viewing:not([hidden])) #return {
+    align-self: center;
+    margin-top: 10px;
+  }
+}
+@media (max-width: 859px) {
+  #inspect:has(#viewing:not([hidden])) #case {
+    width: min(50vw, 23dvh, 218px);
+    font-size: min(2.5vw, 1.15dvh, 10.9px);
+  }
+  #inspect:has(#viewing:not([hidden])) .actions {
+    margin: 12px 0;
+  }
+  #inspect:has(#viewing:not([hidden])) .actions button {
+    padding: 0 12px;
+    height: 40px;
+  }
+  #inspect:has(#viewing:not([hidden])) .meta {
+    font-size: 14px;
+  }
+  #episodeDetails p {
+    max-height: 4.35em;
+  }
+  #inspect:has(#viewing:not([hidden])) .close {
+    z-index: 5;
+  }
+}

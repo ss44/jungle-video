@@ -23,7 +23,8 @@ import { loadCovers } from './art'
 import { setupAccount } from './account'
 import { demo, capacity } from './collection'
 import { createStore } from './store'
-import { el, setupLibrary } from './library'
+import { setupLibrary } from './library'
+import { el } from './dom'
 
 const icons = {
   Search,

@@ -161,3 +161,73 @@ test('expired authorization can be retried or cancelled', async ({ page }) => {
   await page.getByLabel('Close Plex').click()
   await expect(page.locator('#account')).not.toBeVisible()
 })
+
+const episodeRows = [
+  { ratingKey: '701', parentIndex: 0, index: 1, title: 'Outside the studio' },
+  { ratingKey: '702', parentIndex: 1, index: 1, title: 'Pilot', viewCount: 1 },
+  {
+    ratingKey: '703',
+    parentIndex: 1,
+    index: 2,
+    title: 'The last broadcast',
+    duration: 2550000,
+    viewOffset: 745000,
+    summary:
+      'When an old radio picks up a signal from the future, Jo has one night to track down the caller.',
+  },
+  { ratingKey: '704', parentIndex: 2, index: 1, title: 'Back on the air' },
+]
+async function openSeries(page: Page, server = 'Shared cinema') {
+  await page.locator('#options').getByText(server, { exact: true }).click({ timeout: 15000 })
+  await page.getByText('Box sets', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
+  await page.locator('#search').click()
+  await page.locator('#results button').first().click()
+}
+test('select an exact episode across pages, follow the web link and preserve the open tape', async ({
+  page,
+}) => {
+  await mock(page)
+  await page
+    .context()
+    .route('https://app.plex.tv/**', (route) => route.fulfill({ body: 'Plex Web test destination' }))
+  await page.route('**/7/allLeaves?*', (route) => {
+    const start = Number(new URL(route.request().url()).searchParams.get('X-Plex-Container-Start'))
+    return route.fulfill({
+      json: { MediaContainer: { totalSize: 4, Metadata: episodeRows.slice(start, start + 2) } },
+    })
+  })
+  await openSeries(page)
+  await expect(page.locator('#season')).toHaveValue('1')
+  await expect(page.locator('#episode')).toHaveValue('703')
+  await expect(page.locator('#progress')).toContainText('12:25 of 42:30')
+  await expect(page.locator('#seriesProgress')).toHaveText('1 / 4 watched')
+  await expect(page.locator('#native')).toBeHidden()
+  await page.locator('#season').selectOption('0')
+  await expect(page.locator('#episodeDetails')).toContainText('Outside the studio')
+  await page.locator('#upNext').click()
+  await expect(page.locator('#episode')).toHaveValue('703')
+  await page.locator('#season').selectOption('2')
+  const [target] = await Promise.all([page.waitForEvent('popup'), page.locator('#watch').click()])
+  expect(target.url()).toBe(
+    'https://app.plex.tv/desktop/#!/server/shared-id/details?key=%2Flibrary%2Fmetadata%2F704',
+  )
+  await target.close()
+  await expect(page.locator('#episode')).toHaveValue('704')
+  await page.locator('#return').click()
+  await page.locator('#results button').first().click()
+  await expect(page.locator('#episode')).toHaveValue('704')
+})
+test('a denied episode request leaves the series link intact and offers retry', async ({ page }) => {
+  await mock(page)
+  await page.route('**/7/allLeaves?*', (r) => r.fulfill({ status: 403 }), { times: 1 })
+  await openSeries(page, 'Home')
+  await expect(page.locator('#retryEpisodes')).toBeVisible()
+  await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F7$/)
+  await page.route('**/7/allLeaves?*', (r) =>
+    r.fulfill({ json: { MediaContainer: { Metadata: episodeRows.slice(0, 2) } } }),
+  )
+  await page.locator('#retryEpisodes').click()
+  await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F702$/)
+  await expect(page.locator('#progress')).toContainText('Watched')
+})

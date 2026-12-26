@@ -4,9 +4,7 @@ import { getPoster, type Connection, type PlexMovie, type Section } from './plex
 
 export const capacity = 48
 type Tape = Awaited<ReturnType<typeof loadCovers>>[number]
-export type Entry = Movie & Partial<PlexMovie>
 export type Collection = {
-  items: Entry[]
   order: number[]
   server?: string
   label: string
@@ -14,7 +12,7 @@ export type Collection = {
   saved: Set<string>
   dispose: () => void
   posters: (ids: number[], draw: (id: number, tape: Tape) => void, signal: AbortSignal) => void
-}
+} & ({ connection: Connection; items: PlexMovie[] } | { connection?: undefined; items: Movie[] })
 
 export function demo(art: Tape[]): Collection {
   const saved = new Set<string>()
@@ -98,6 +96,7 @@ export function plexCollection(
     loaded.delete(id)
   }
   return {
+    connection,
     items,
     saved,
     order: items.map((m) => m.id),

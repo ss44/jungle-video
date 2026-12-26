@@ -1,9 +1,9 @@
 import { capacity, type Collection } from './collection'
-export const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
-  document.querySelector<T>(selector)!
-
+import { el } from './dom'
+import { setupViewing } from './viewing'
 export function setupLibrary(initial: Collection) {
   let collection = initial
+  const viewing = setupViewing()
   const inspect = el<HTMLDialogElement>('#inspect'),
     library = el<HTMLDialogElement>('#library')
   const input = el<HTMLInputElement>('#field input')
@@ -12,7 +12,7 @@ export function setupLibrary(initial: Collection) {
     order = collection.order,
     page = 0
   let grid: AbortController | undefined, detail: AbortController | undefined
-  const key = (id: number) => collection.items[id].key ?? String(id)
+  const key = (id: number) => (collection.connection ? collection.items[id].key : String(id))
   function updateSaved() {
     const active = collection.saved.has(key(current))
     el('#count').textContent = collection.saved.size ? String(collection.saved.size) : ''
@@ -44,10 +44,8 @@ export function setupLibrary(initial: Collection) {
       .filter(Boolean)
       .join('  ·  ')
     el('.synopsis').textContent = m.summary
-    const watch = el<HTMLAnchorElement>('#watch')
-    watch.hidden = !m.url
-    if (m.url) watch.href = m.url
-    else watch.removeAttribute('href')
+    viewing.show(collection, id, detail.signal)
+    inspect.scrollTop = 0
     for (const button of ['#prev', '#next']) el(button).hidden = order.length <= 1
     flip(false)
     updateSaved()
@@ -154,6 +152,7 @@ export function setupLibrary(initial: Collection) {
       library.close()
   }
   inspect.onkeydown = (e) => {
+    if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
     if (e.key === 'ArrowRight') skip(1)
     if (e.key === 'ArrowLeft') skip(-1)
     if (e.key.toLowerCase() === 'f') toggle()

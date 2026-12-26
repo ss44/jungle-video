@@ -108,14 +108,38 @@
           </button>
           <button id="next" aria-label="Next tape"><i data-lucide="chevron-right"></i></button>
         </div>
-        <h1></h1>
-        <div class="meta"></div>
-        <div class="actions">
-          <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
-          ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
+        <div class="tape-info">
+          <h1></h1>
+          <div class="meta"></div>
+          <div class="actions">
+            <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
+            ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
+          </div>
+          <section id="viewing" hidden aria-label="Watch options">
+            <div id="series" hidden>
+              <div class="episode-heading">
+                <span id="seriesProgress"></span>
+                <button id="upNext" hidden>Next unwatched</button>
+              </div>
+              <div class="episode-pickers">
+                <select id="season" aria-label="Season"></select>
+                <select id="episode" aria-label="Episode"></select>
+              </div>
+              <div id="episodeDetails" aria-live="polite">
+                <strong></strong>
+                <p></p>
+              </div>
+            </div>
+            <div id="episodeState" role="status" hidden></div>
+            <button id="retryEpisodes" hidden>Retry episodes</button>
+            <div id="progress" hidden>
+              <progress max="100" aria-label="Playback progress"></progress><span></span>
+            </div>
+            <a id="watch" target="_blank" rel="noopener noreferrer">Open in Plex Web</a>
+            <a id="native" hidden></a>
+          </section>
+          <button id="return">Put back</button>
         </div>
-        <a id="watch" target="_blank" rel="noopener noreferrer" hidden>Open in Plex ↗</a>
-        <button id="return">Put back</button>
       </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
