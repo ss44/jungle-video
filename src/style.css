@@ -720,3 +720,34 @@ h1 {
 [hidden] {
   display: none !important;
 }
+#people {
+  position: absolute;
+  right: 32px;
+  bottom: 34px;
+  background: var(--glass);
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  border: var(--line);
+}
+#people[aria-pressed='true'] {
+  color: var(--gold);
+}
+#people:hover {
+  background: #26375a;
+}
+.no-webgl #people {
+  display: none;
+}
+@media (max-width: 720px), (pointer: coarse) {
+  #people {
+    right: 14px;
+    top: 65px;
+    width: 38px;
+    height: 38px;
+  }
+  #aisles {
+    top: 65px;
+    right: 60px;
+  }
+}

@@ -13,6 +13,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  UsersRound,
   Rotate3d,
   Mouse,
   Move,
@@ -32,6 +33,7 @@ const icons = {
   X,
   ChevronLeft,
   ChevronRight,
+  UsersRound,
   Rotate3d,
   Mouse,
   Move,
@@ -260,7 +262,18 @@ async function start() {
     highlight()
   })
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
-  let last = 0
+  let last = 0,
+    lastShopperFrame = 0
+  const people = el('#people')
+  let showPeople = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  function showShoppers(show: boolean) {
+    showPeople = show
+    people.title = show ? 'Hide shoppers' : 'Show shoppers'
+    people.setAttribute('aria-pressed', String(show))
+    dirty = true
+  }
+  showShoppers(showPeople)
+  people.onclick = () => showShoppers(!showPeople)
   function frame(t: number) {
     const dt = Math.min(0.06, (t - last) / 1000)
     last = t
@@ -285,7 +298,13 @@ async function start() {
         (dz * Math.cos(yaw) - dx * Math.sin(yaw)) * distance,
       )
     }
+    if (!document.hidden && !library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
+      store.animate(Math.min(0.12, (t - lastShopperFrame) / 1000), camera.position, true)
+      lastShopperFrame = t
+      dirty = true
+    }
     if (dirty) {
+      store.animate(0, camera.position, showPeople)
       updateCamera()
       renderer.render(store.scene, camera)
       dirty = false

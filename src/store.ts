@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as art from './art'
+import { shoppers } from './shoppers'
 import { featured } from './catalog'
 
 type Covers = Awaited<ReturnType<typeof art.loadCovers>>
@@ -374,5 +375,5 @@ export function createStore(covers: Covers, server?: string, label?: string) {
     })
     scene.clear()
   }
-  return { scene, pick, highlightTape, move, dispose }
+  return { scene, pick, highlightTape, move, dispose, animate: shoppers(scene) }
 }

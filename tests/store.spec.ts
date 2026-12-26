@@ -91,3 +91,12 @@ test('can still browse and inspect movies without WebGL', async ({ page }) => {
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText('Night Shift')
 })
+
+test('reduced motion hides the shoppers until enabled', async ({ page }) => {
+  const people = page.getByRole('button', { name: 'Show shoppers' })
+  await expect(people).toHaveAttribute('aria-pressed', 'false')
+  await people.click()
+  await expect(people).toHaveAttribute('aria-pressed', 'true')
+  await people.click()
+  await expect(people).toHaveAttribute('aria-pressed', 'false')
+})
