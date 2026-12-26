@@ -9,7 +9,7 @@ const existing = JSON.parse(readFileSync(target, 'utf8'))
 
 async function fetchJson(url) {
   const res = await fetch(url, {
-    headers: { Accept: 'application/json', 'User-Agent': 'Aisle95-Discovery-Refresh/1.0' },
+    headers: { Accept: 'application/json', 'User-Agent': 'JungleVideo-Discovery-Refresh/1.0' },
     signal: AbortSignal.timeout(15000),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)

@@ -20,7 +20,7 @@
 
 ## Optional shared browsing evaluation
 
-Aisle 95 evaluated real-time peer/server co-browsing vs. explicit static invites and ships an explicit **Share invite link** (`src/invite.ts`) in **My List**:
+Jungle Video evaluated real-time peer/server co-browsing vs. explicit static invites and ships an explicit **Share invite link** (`src/invite.ts`) in **My List**:
 
 - **Zero credential or library exposure:** Invite links encode only public external IDs (`imdb`/`tmdb`/`tvdb`) or `title + year` pairs in the URL fragment (`#invite=...`)—never Plex tokens, server identifiers, or private URLs.
 - **Recipient-side intersection:** Opening an invite matches strictly against the recipient’s own accessible library. Inaccessible titles from the sender’s server are never displayed, requested, or leaked.

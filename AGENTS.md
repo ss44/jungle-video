@@ -1,6 +1,6 @@
-# AGENTS.md — Aisle 95 Engineering & Code Quality Guardrails
+# AGENTS.md — Jungle Video Engineering & Code Quality Guardrails
 
-Every change to **Aisle 95** must preserve reliability, security, privacy, performance, and clarity. Treat every rule below as a hard requirement, not a suggestion.
+Every change to **Jungle Video** must preserve reliability, security, privacy, performance, and clarity. Treat every rule below as a hard requirement, not a suggestion.
 
 ---
 

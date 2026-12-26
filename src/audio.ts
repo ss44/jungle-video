@@ -1,4 +1,4 @@
-// Original procedural Web Audio synthesizer for Aisle 95.
+// Original procedural Web Audio synthesizer for Jungle Video.
 // Starts muted by default; motion and audio settings remain independently controllable.
 
 export type AudioSettings = {

@@ -50,7 +50,7 @@ jobs:
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           cat > dist/release-manifest.json <<EOF
           {
-            "app": "aisle-95",
+            "app": "jungle-video",
             "version": "${VERSION}",
             "commit": "$(git rev-parse HEAD)",
             "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
@@ -58,12 +58,12 @@ jobs:
           }
           EOF
           (cd dist && sha256sum index.html _headers discovery.json release-manifest.json > SHA256SUMS.txt)
-          tar -czf aisle-95-${VERSION}.tar.gz -C dist .
+          tar -czf jungle-video-${VERSION}.tar.gz -C dist .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: aisle-95-release-${{ steps.meta.outputs.version }}
+          name: jungle-video-release-${{ steps.meta.outputs.version }}
           path: |
-            aisle-95-${{ steps.meta.outputs.version }}.tar.gz
+            jungle-video-${{ steps.meta.outputs.version }}.tar.gz
             dist/SHA256SUMS.txt
             dist/release-manifest.json
           retention-days: 90
@@ -75,12 +75,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: aisle-95-release-${{ needs.build-and-verify.outputs.version }}
+          name: jungle-video-release-${{ needs.build-and-verify.outputs.version }}
           path: release
       - name: Verify staged release checksums
         run: |
           mkdir -p staged
-          tar -xzf release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz -C staged
+          tar -xzf release/jungle-video-${{ needs.build-and-verify.outputs.version }}.tar.gz -C staged
           (cd staged && sha256sum -c SHA256SUMS.txt)
           echo "Staged release ${{ needs.build-and-verify.outputs.version }} verified."
 
@@ -92,12 +92,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: aisle-95-release-${{ needs.build-and-verify.outputs.version }}
+          name: jungle-video-release-${{ needs.build-and-verify.outputs.version }}
           path: release
       - name: Verify checksums before publishing
         run: |
           mkdir -p prod
-          tar -xzf release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz -C prod
+          tar -xzf release/jungle-video-${{ needs.build-and-verify.outputs.version }}.tar.gz -C prod
           (cd prod && sha256sum -c SHA256SUMS.txt)
       - name: Publish versioned GitHub release (tag builds)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -105,8 +105,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz \
+            release/jungle-video-${{ needs.build-and-verify.outputs.version }}.tar.gz \
             release/SHA256SUMS.txt \
             release/release-manifest.json \
-            --title "Aisle 95 ${GITHUB_REF_NAME}" \
+            --title "Jungle Video ${GITHUB_REF_NAME}" \
             --generate-notes

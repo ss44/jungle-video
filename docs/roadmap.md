@@ -1,12 +1,12 @@
-# Aisle 95 roadmap
+# Jungle Video roadmap
 
 Phase 1 is the hosted prototype. Sign in to discover owned and shared Plex servers, choose a movie or TV library, walk past roaming shoppers, search all imported titles and open an item in Plex Web.
 
-[Start a phase in GitHub Actions](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml) when you’re ready. Select **Run workflow**, keep the branch on **main**, and pick a phase. A run opens one issue with that phase’s tasks and acceptance checks. Running the same phase again links to the existing issue, including a closed one. Preview mode prints the plan without creating an issue. Starting a phase does not deploy code or automatically implement features.
+[Start a phase in GitHub Actions](https://github.com/ss44/jungle-video/actions/workflows/start-phase.yml) when you’re ready. Select **Run workflow**, keep the branch on **main**, and pick a phase. A run opens one issue with that phase’s tasks and acceptance checks. Running the same phase again links to the existing issue, including a closed one. Preview mode prints the plan without creating an issue. Starting a phase does not deploy code or automatically implement features.
 
 ## Phase 2 — Playback and TV navigation
 
-The [Phase 2 tracker](https://github.com/ss44/aisle-95/issues/1) stays open for [live validation](https://github.com/ss44/aisle-95/blob/main/docs/phase-2-validation.md). Automated checks use simulated Plex responses.
+The [Phase 2 tracker](https://github.com/ss44/jungle-video/issues/1) stays open for [live validation](https://github.com/ss44/jungle-video/blob/main/docs/phase-2-validation.md). Automated checks use simulated Plex responses.
 
 - [ ] Test an approved Plex account on owned, shared, remote, local and relay connections. Record browser and client versions without tokens, server names or private titles.
 - [x] Add a season and episode picker, special episodes, progress indicators, and next unwatched episode selection.
@@ -18,7 +18,7 @@ The [Phase 2 tracker](https://github.com/ss44/aisle-95/issues/1) stays open for 
 
 ## Phase 3 — Scalable stores and bigger libraries
 
-The [Phase 3 tracker](https://github.com/ss44/aisle-95/issues/3) covers connected aisles and incremental imports. See the [simulated benchmark and validation notes](phase-3-validation.md).
+The [Phase 3 tracker](https://github.com/ss44/jungle-video/issues/3) covers connected aisles and incremental imports. See the [simulated benchmark and validation notes](phase-3-validation.md).
 
 - [x] Generate aisles, end caps, genre signs and a directory from library size, media types and metadata. Provide a compact layout for small collections.
 - [x] Keep title locations stable across updates and add a way to jump from search to a physical shelf.
@@ -42,7 +42,7 @@ Help different people find something to watch and control what is remembered. Se
 
 ## Phase 5 — Store atmosphere and accessibility
 
-Expand the store experience while keeping the catalog easy to browse without movement. See the [Phase 5 atmosphere and accessibility notes](phase-5-atmosphere-accessibility.md) and tracker [#7](https://github.com/ss44/aisle-95/issues/7).
+Expand the store experience while keeping the catalog easy to browse without movement. See the [Phase 5 atmosphere and accessibility notes](phase-5-atmosphere-accessibility.md) and tracker [#7](https://github.com/ss44/jungle-video/issues/7).
 
 - [x] Route shoppers around generated shelves and each other, vary browsing behavior and improve close-range camera avoidance.
 - [x] Add optional clerk interactions, themed displays, checkout details and original ambient effects with mute and volume controls.

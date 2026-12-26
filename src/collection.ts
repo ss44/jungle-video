@@ -126,7 +126,7 @@ function caseArt(item: Movie | DiscoveryTitle) {
       )
     c.font = '600 21px Barlow'
     c.fillStyle = '#fff'
-    c.fillText('VHS    /    ' + (item.year || 'AISLE 95'), 160, 440)
+    c.fillText('VHS    /    ' + (item.year || 'JUNGLE VIDEO'), 160, 440)
   })
   const spine = paint(80, 400, (c) => {
     c.fillStyle = '#10182d'

@@ -8,6 +8,27 @@ async function openStore(page: Page) {
   await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
 }
 
+test('Jungle Video branding works in the portable store and at narrow widths', async ({ page }) => {
+  await openStore(page)
+  await expect(page).toHaveTitle('Jungle Video')
+  const home = page.getByRole('button', { name: 'Jungle Video, return to New Releases' })
+  const logo = home.locator('img')
+  await expect(logo).toHaveJSProperty('complete', true)
+  const wordmark = await logo.evaluate((img) => (img as HTMLImageElement).currentSrc)
+  expect(wordmark).toMatch(/^data:/)
+  await expect(page.locator('#loading img')).toHaveJSProperty('currentSrc', wordmark)
+  await expect(page.locator('.band')).toContainText('JUNGLE VIDEO')
+
+  await page.setViewportSize({ width: 320, height: 720 })
+  const favicon = await page
+    .locator('link[rel="icon"]')
+    .evaluate((link) => (link as HTMLLinkElement).href)
+  expect(favicon).not.toBe(wordmark)
+  await expect(logo).toHaveJSProperty('currentSrc', favicon)
+  await expect(home).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Sign in with Plex' })).toBeInViewport({ ratio: 1 })
+})
+
 test('pick up a tape, read it, save it, and retrieve it after a reload', async ({ page }) => {
   await openStore(page)
   await page.mouse.move(665, 415)

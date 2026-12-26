@@ -2,7 +2,7 @@ import ipaddr from 'ipaddr.js'
 import type { Movie } from './catalog'
 import { normalizeGuid } from './discovery'
 
-const product = 'Aisle 95'
+const product = 'Jungle Video'
 const pins = 'https://plex.tv/api/v2/pins'
 const userEndpoint = 'https://plex.tv/api/v2/user'
 const homeUsersEndpoint = 'https://plex.tv/api/v2/home/users'

@@ -58,7 +58,7 @@ let cachedSurfaces:
     }
   | undefined
 
-function surfaces(server?: string) {
+function surfaces(brand: HTMLImageElement, server?: string) {
   cachedSurfaces ??= {
     soft: art.fade(true),
     shade: art.fade(),
@@ -68,6 +68,7 @@ function surfaces(server?: string) {
   }
   return {
     ...cachedSurfaces,
+    brand,
     neon: art.neon(server),
   }
 }
@@ -802,19 +803,10 @@ function buildAisle(
       box(desk, x, 1.19, 0.46, 0.72, 0.065, 0.27, '#d5cbb6')
     }
     addClerk(desk)
-    const logo = art.paint(1024, 300, (c) => {
-      c.translate(512, 150)
-      c.transform(1, 0, -0.16, 1, 0, 0)
-      c.font = '230px Anton'
-      c.textBaseline = 'middle'
-      c.textAlign = 'right'
-      c.fillStyle = '#fffbdf'
-      c.fillText('AISLE', 104, 20)
-      c.textAlign = 'left'
-      c.fillStyle = '#ffbc31'
-      c.fillText('95', 130, 20)
-    })
-    wash(desk, 0, 2.13, -0.82, 3.4, 0.99, 'white', 1, logo)
+    if (shared.brand.naturalWidth) {
+      const logo = art.paint(640, 160, (c) => c.drawImage(shared.brand, 0, 0, 640, 160))
+      wash(desk, 0, 2.13, -0.82, 3.4, 0.85, 'white', 1, logo)
+    }
   }
   bakeStaticGeometry(scene)
 
@@ -830,12 +822,12 @@ function buildAisle(
   }
 }
 
-export function createStore(collection: Collection, redraw: () => void) {
+export function createStore(collection: Collection, brand: HTMLImageElement, redraw: () => void) {
   const scene = new T.Scene()
   const { floor } = collection
   scene.background = new T.Color('#28366b')
   scene.fog = new T.FogExp2('#283052', floor ? 0.105 : 0.042)
-  const shared = surfaces(collection.branding?.sign || collection.server)
+  const shared = surfaces(brand, collection.branding?.sign || collection.server)
   const popularity = createPopularityIndex(collection)
   const layout = new Layout()
   const initialDemo = floor ? undefined : demoLayout(collection)

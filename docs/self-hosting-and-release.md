@@ -2,7 +2,7 @@
 
 ## Self-Hosting Options
 
-Aisle 95 is a static web application with one optional serverless identity helper. No database, backend accounts, or Plex API secrets are required.
+Jungle Video is a static web application with one optional serverless identity helper. No database, backend accounts, or Plex API secrets are required.
 
 ### Option 1: Portable single-file HTML (offline / LAN / any static host)
 
@@ -38,7 +38,7 @@ npm run preview -- --host 0.0.0.0 --port 4173
 1. **Trigger a staging build:** Run **Staged release and rollback** via GitHub Actions (`stage: staging`) or push a `vX.Y.Z` tag.
 2. **Automated build, smoke check & tests (`build-and-verify`):**
    - Clean checkout, `npm ci`, `npm run build`, `npm run smoke`, and full Chromium Playwright suite (zero Plex credentials required).
-   - Generates `dist/release-manifest.json`, `dist/SHA256SUMS.txt`, and `aisle-95-<version>.tar.gz`.
+   - Generates `dist/release-manifest.json`, `dist/SHA256SUMS.txt`, and `jungle-video-<version>.tar.gz`.
 3. **Staging verification (`staging-gate`):** Downloads the release artifact, verifies every SHA-256 checksum, and runs in the GitHub `staging` environment.
 4. **Production approval (`production-release`):** Protected by the GitHub `production` environment approval gate. Once approved, verifies checksums again and publishes the versioned GitHub Release bundle with checksums.
 

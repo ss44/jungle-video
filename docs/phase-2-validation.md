@@ -1,6 +1,6 @@
 # Playback and TV navigation checks
 
-Track results in [Phase 2](https://github.com/ss44/aisle-95/issues/1). The browser suite serves a production build and intercepts requests with fictional Plex responses. It can check the requested destination, device and position. It cannot confirm that a real account can access the title, that the OS opened an app or that playback started.
+Track results in [Phase 2](https://github.com/ss44/jungle-video/issues/1). The browser suite serves a production build and intercepts requests with fictional Plex responses. It can check the requested destination, device and position. It cannot confirm that a real account can access the title, that the OS opened an app or that playback started.
 
 ## Automated coverage
 
@@ -10,7 +10,7 @@ Track results in [Phase 2](https://github.com/ss44/aisle-95/issues/1). The brows
 
 ## Live checks still needed
 
-Use [the hosted store](https://aisle95.netlify.app/) and an approved Plex account. For each test record the OS, browser and version, Plex app and server versions, owned or shared, connection type, pass or fail and a brief symptom. Omit names, identifiers, titles, addresses, URLs, PINs, tokens and screenshots of private libraries.
+Use an approved Plex account on [the hosted Jungle Video store](https://junglevideo.netlify.app/). For each test record the OS, browser and version, Plex app and server versions, owned or shared, connection type, pass or fail and a brief symptom. Omit names, identifiers, titles, addresses, URLs, PINs, tokens and screenshots of private libraries.
 
 | Environment                               | What to verify                                                                                                                                                            |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

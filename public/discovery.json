@@ -1,6 +1,6 @@
 {
   "updatedAt": "2026-12-26T12:33:32.649Z",
-  "source": "Aisle 95 Public Discovery Snapshot",
+  "source": "Jungle Video Public Discovery Snapshot",
   "trending": [
     {
       "stableId": "imdb://tt15239678",
@@ -12,10 +12,7 @@
       "runtime": "166 min",
       "network": "Max / Theatrical",
       "summary": "Paul Atreides unites with the Fremen on Arrakis while facing a choice between the love of his life and the fate of the known universe.",
-      "guids": [
-        "imdb://tt15239678",
-        "tmdb://693134"
-      ],
+      "guids": ["imdb://tt15239678", "tmdb://693134"],
       "rank": 1
     },
     {
@@ -28,11 +25,7 @@
       "runtime": "2 seasons",
       "network": "Apple TV+",
       "summary": "Employees at Lumon Industries undergo a surgical procedure separating their work and personal memories—until cracks appear in both worlds.",
-      "guids": [
-        "imdb://tt11280740",
-        "tmdb://95396",
-        "tvdb://371980"
-      ],
+      "guids": ["imdb://tt11280740", "tmdb://95396", "tvdb://371980"],
       "rank": 2
     },
     {
@@ -45,10 +38,7 @@
       "runtime": "137 min",
       "network": "Theatrical / Streaming",
       "summary": "Trying to leave their troubled lives behind, twin brothers return to their hometown in 1932 Mississippi only to discover an ancient evil waiting.",
-      "guids": [
-        "imdb://tt31193180",
-        "tmdb://1233413"
-      ],
+      "guids": ["imdb://tt31193180", "tmdb://1233413"],
       "rank": 3
     },
     {
@@ -61,11 +51,7 @@
       "runtime": "2 seasons",
       "network": "Disney+",
       "summary": "In an era filled with danger and intrigue, Cassian Andor embarks on a path that turns a cynical thief into a cornerstone of the Rebellion.",
-      "guids": [
-        "imdb://tt9253284",
-        "tmdb://83867",
-        "tvdb://393189"
-      ],
+      "guids": ["imdb://tt9253284", "tmdb://83867", "tvdb://393189"],
       "rank": 4
     },
     {
@@ -78,10 +64,7 @@
       "runtime": "102 min",
       "network": "Peacock / PVOD",
       "summary": "Shipwrecked on an uninhabited island, a service robot adapts to the harsh wilderness and unexpectedly becomes the adoptive guardian of an orphaned gosling.",
-      "guids": [
-        "imdb://tt29623480",
-        "tmdb://1184918"
-      ],
+      "guids": ["imdb://tt29623480", "tmdb://1184918"],
       "rank": 5
     },
     {
@@ -94,11 +77,7 @@
       "runtime": "1 season",
       "network": "Max",
       "summary": "Follow a single grueling fifteen-hour shift inside a Pittsburgh trauma center as frontline staff juggle medical emergencies and personal crises.",
-      "guids": [
-        "imdb://tt31938062",
-        "tmdb://250307",
-        "tvdb://448002"
-      ],
+      "guids": ["imdb://tt31938062", "tmdb://250307", "tvdb://448002"],
       "rank": 6
     },
     {
@@ -111,10 +90,7 @@
       "runtime": "120 min",
       "network": "Peacock / PVOD",
       "summary": "Tasked with running the secretive election of a new pope, Cardinal Lawrence uncovers a trail of secrets that could shake the Church.",
-      "guids": [
-        "imdb://tt20215234",
-        "tmdb://974576"
-      ],
+      "guids": ["imdb://tt20215234", "tmdb://974576"],
       "rank": 7
     },
     {
@@ -127,11 +103,7 @@
       "runtime": "1 season",
       "network": "Apple TV+",
       "summary": "A newly appointed Hollywood studio head tries to keep classic cinema alive while surviving nervous executives, demanding stars and box-office panic.",
-      "guids": [
-        "imdb://tt23649128",
-        "tmdb://247767",
-        "tvdb://439344"
-      ],
+      "guids": ["imdb://tt23649128", "tmdb://247767", "tvdb://439344"],
       "rank": 8
     },
     {
@@ -144,10 +116,7 @@
       "runtime": "132 min",
       "network": "Peacock / PVOD",
       "summary": "A gothic tale of obsession between a haunted young woman in nineteenth-century Germany and the ancient vampire infatuated with her.",
-      "guids": [
-        "imdb://tt5040012",
-        "tmdb://426063"
-      ],
+      "guids": ["imdb://tt5040012", "tmdb://426063"],
       "rank": 9
     },
     {
@@ -160,11 +129,7 @@
       "runtime": "2 seasons",
       "network": "Prime Video",
       "summary": "Two centuries after the apocalypse, a sheltered Vault dweller ventures onto the irradiated surface of Los Angeles in search of her father.",
-      "guids": [
-        "imdb://tt12637874",
-        "tmdb://106379",
-        "tvdb://384820"
-      ],
+      "guids": ["imdb://tt12637874", "tmdb://106379", "tvdb://384820"],
       "rank": 10
     }
   ],
@@ -180,10 +145,7 @@
       "network": "Theatrical",
       "releaseWindow": "Coming Soon · Theaters",
       "summary": "A lone astronaut wakes up aboard an interstellar spacecraft with no memory of his mission and only days to solve an extinction-level mystery.",
-      "guids": [
-        "imdb://tt26743210",
-        "tmdb://687163"
-      ]
+      "guids": ["imdb://tt26743210", "tmdb://687163"]
     },
     {
       "stableId": "imdb://tt33764258",
@@ -196,10 +158,7 @@
       "network": "Theatrical",
       "releaseWindow": "Coming Soon · IMAX",
       "summary": "A mythic epic chronicling Odysseus’s perilous decade-long voyage home across uncharted seas after the fall of Troy.",
-      "guids": [
-        "imdb://tt33764258",
-        "tmdb://1368337"
-      ]
+      "guids": ["imdb://tt33764258", "tmdb://1368337"]
     },
     {
       "stableId": "imdb://tt15239679",
@@ -212,9 +171,7 @@
       "network": "Theatrical",
       "releaseWindow": "Coming Soon · Winter",
       "summary": "Twelve years into his reign as Emperor, Paul Atreides confronts the consequences of his holy war and a conspiracy closing in from every house.",
-      "guids": [
-        "imdb://tt15239679"
-      ]
+      "guids": ["imdb://tt15239679"]
     },
     {
       "stableId": "imdb://tt27497448",
@@ -227,10 +184,7 @@
       "network": "HBO / Max",
       "releaseWindow": "Coming Soon · HBO",
       "summary": "A century before Game of Thrones, a young hedge knight named Ser Duncan the Tall and his quick-witted squire Egg wander Westeros.",
-      "guids": [
-        "imdb://tt27497448",
-        "tmdb://224372"
-      ]
+      "guids": ["imdb://tt27497448", "tmdb://224372"]
     }
   ],
   "popularMovies": [
@@ -239,200 +193,140 @@
       "title": "Dune: Part Two",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt15239678",
-        "tmdb://693134"
-      ]
+      "guids": ["imdb://tt15239678", "tmdb://693134"]
     },
     {
       "rank": 2,
       "title": "Oppenheimer",
       "year": "2023",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt15398776",
-        "tmdb://872585"
-      ]
+      "guids": ["imdb://tt15398776", "tmdb://872585"]
     },
     {
       "rank": 3,
       "title": "Sinners",
       "year": "2025",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt31193180",
-        "tmdb://1233413"
-      ]
+      "guids": ["imdb://tt31193180", "tmdb://1233413"]
     },
     {
       "rank": 4,
       "title": "The Wild Robot",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt29623480",
-        "tmdb://1184918"
-      ]
+      "guids": ["imdb://tt29623480", "tmdb://1184918"]
     },
     {
       "rank": 5,
       "title": "Anora",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt28607951",
-        "tmdb://1064213"
-      ]
+      "guids": ["imdb://tt28607951", "tmdb://1064213"]
     },
     {
       "rank": 6,
       "title": "Conclave",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt20215234",
-        "tmdb://974576"
-      ]
+      "guids": ["imdb://tt20215234", "tmdb://974576"]
     },
     {
       "rank": 7,
       "title": "Furiosa: A Mad Max Saga",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt12037194",
-        "tmdb://786892"
-      ]
+      "guids": ["imdb://tt12037194", "tmdb://786892"]
     },
     {
       "rank": 8,
       "title": "The Substance",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt17526714",
-        "tmdb://933260"
-      ]
+      "guids": ["imdb://tt17526714", "tmdb://933260"]
     },
     {
       "rank": 9,
       "title": "Inside Out 2",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt22022452",
-        "tmdb://1022789"
-      ]
+      "guids": ["imdb://tt22022452", "tmdb://1022789"]
     },
     {
       "rank": 10,
       "title": "Spider-Man: Across the Spider-Verse",
       "year": "2023",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt9362722",
-        "tmdb://569094"
-      ]
+      "guids": ["imdb://tt9362722", "tmdb://569094"]
     },
     {
       "rank": 11,
       "title": "Interstellar",
       "year": "2014",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt0816692",
-        "tmdb://157336"
-      ]
+      "guids": ["imdb://tt0816692", "tmdb://157336"]
     },
     {
       "rank": 12,
       "title": "The Dark Knight",
       "year": "2008",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt0468569",
-        "tmdb://155"
-      ]
+      "guids": ["imdb://tt0468569", "tmdb://155"]
     },
     {
       "rank": 13,
       "title": "The Matrix",
       "year": "1999",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt0133093",
-        "tmdb://603"
-      ]
+      "guids": ["imdb://tt0133093", "tmdb://603"]
     },
     {
       "rank": 14,
       "title": "Jurassic Park",
       "year": "1993",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt0107290",
-        "tmdb://329"
-      ]
+      "guids": ["imdb://tt0107290", "tmdb://329"]
     },
     {
       "rank": 15,
       "title": "Pulp Fiction",
       "year": "1994",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt0110912",
-        "tmdb://680"
-      ]
+      "guids": ["imdb://tt0110912", "tmdb://680"]
     },
     {
       "rank": 16,
       "title": "Parasite",
       "year": "2019",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt6751668",
-        "tmdb://496243"
-      ]
+      "guids": ["imdb://tt6751668", "tmdb://496243"]
     },
     {
       "rank": 17,
       "title": "Everything Everywhere All at Once",
       "year": "2022",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt6710474",
-        "tmdb://545611"
-      ]
+      "guids": ["imdb://tt6710474", "tmdb://545611"]
     },
     {
       "rank": 18,
       "title": "Nosferatu",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt5040012",
-        "tmdb://426063"
-      ]
+      "guids": ["imdb://tt5040012", "tmdb://426063"]
     },
     {
       "rank": 19,
       "title": "The Brutalist",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt8999762",
-        "tmdb://549509"
-      ]
+      "guids": ["imdb://tt8999762", "tmdb://549509"]
     },
     {
       "rank": 20,
       "title": "Alien: Romulus",
       "year": "2024",
       "mediaType": "movie",
-      "guids": [
-        "imdb://tt18412256",
-        "tmdb://945961"
-      ]
+      "guids": ["imdb://tt18412256", "tmdb://945961"]
     }
   ],
   "popularShows": [
@@ -441,154 +335,98 @@
       "title": "Severance",
       "year": "2022",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt11280740",
-        "tmdb://95396",
-        "tvdb://371980"
-      ]
+      "guids": ["imdb://tt11280740", "tmdb://95396", "tvdb://371980"]
     },
     {
       "rank": 2,
       "title": "The Last of Us",
       "year": "2023",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt3581920",
-        "tmdb://100088",
-        "tvdb://392256"
-      ]
+      "guids": ["imdb://tt3581920", "tmdb://100088", "tvdb://392256"]
     },
     {
       "rank": 3,
       "title": "Andor",
       "year": "2022",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt9253284",
-        "tmdb://83867",
-        "tvdb://393189"
-      ]
+      "guids": ["imdb://tt9253284", "tmdb://83867", "tvdb://393189"]
     },
     {
       "rank": 4,
       "title": "The Bear",
       "year": "2022",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt14452776",
-        "tmdb://136315",
-        "tvdb://403294"
-      ]
+      "guids": ["imdb://tt14452776", "tmdb://136315", "tvdb://403294"]
     },
     {
       "rank": 5,
       "title": "Shōgun",
       "year": "2024",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt2788316",
-        "tmdb://126308",
-        "tvdb://392080"
-      ]
+      "guids": ["imdb://tt2788316", "tmdb://126308", "tvdb://392080"]
     },
     {
       "rank": 6,
       "title": "Fallout",
       "year": "2024",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt12637874",
-        "tmdb://106379",
-        "tvdb://384820"
-      ]
+      "guids": ["imdb://tt12637874", "tmdb://106379", "tvdb://384820"]
     },
     {
       "rank": 7,
       "title": "The White Lotus",
       "year": "2021",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt13406094",
-        "tmdb://111803",
-        "tvdb://390430"
-      ]
+      "guids": ["imdb://tt13406094", "tmdb://111803", "tvdb://390430"]
     },
     {
       "rank": 8,
       "title": "Silo",
       "year": "2023",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt14688458",
-        "tmdb://125988",
-        "tvdb://403245"
-      ]
+      "guids": ["imdb://tt14688458", "tmdb://125988", "tvdb://403245"]
     },
     {
       "rank": 9,
       "title": "Slow Horses",
       "year": "2022",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt5875444",
-        "tmdb://95480",
-        "tvdb://372462"
-      ]
+      "guids": ["imdb://tt5875444", "tmdb://95480", "tvdb://372462"]
     },
     {
       "rank": 10,
       "title": "Arcane",
       "year": "2021",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt11126994",
-        "tmdb://94605",
-        "tvdb://371028"
-      ]
+      "guids": ["imdb://tt11126994", "tmdb://94605", "tvdb://371028"]
     },
     {
       "rank": 11,
       "title": "Breaking Bad",
       "year": "2008",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt0903747",
-        "tmdb://1396",
-        "tvdb://81189"
-      ]
+      "guids": ["imdb://tt0903747", "tmdb://1396", "tvdb://81189"]
     },
     {
       "rank": 12,
       "title": "Better Call Saul",
       "year": "2015",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt3032476",
-        "tmdb://60059",
-        "tvdb://273181"
-      ]
+      "guids": ["imdb://tt3032476", "tmdb://60059", "tvdb://273181"]
     },
     {
       "rank": 13,
       "title": "The Pitt",
       "year": "2025",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt31938062",
-        "tmdb://250307",
-        "tvdb://448002"
-      ]
+      "guids": ["imdb://tt31938062", "tmdb://250307", "tvdb://448002"]
     },
     {
       "rank": 14,
       "title": "The Studio",
       "year": "2025",
       "mediaType": "show",
-      "guids": [
-        "imdb://tt23649128",
-        "tmdb://247767",
-        "tvdb://439344"
-      ]
+      "guids": ["imdb://tt23649128", "tmdb://247767", "tvdb://439344"]
     }
   ]
 }

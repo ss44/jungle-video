@@ -1,18 +1,18 @@
-# Aisle 95
+# Jungle Video
 
 _Your Plex library, back on tape._
 
-[Enter Aisle 95](https://aisle95.netlify.app/) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml)
+[Enter Jungle Video](https://junglevideo.netlify.app/) · [Run locally](#run-and-test) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/jungle-video/actions/workflows/start-phase.yml)
 
-Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. Before signing in, the hosted store stocks current trending and coming-soon releases (falling back cleanly to 12 fictional offline movies with original cover artwork in portable or offline builds).
+Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Walk through a ’90s rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. Before signing in, the hosted store stocks current trending and coming-soon releases (falling back cleanly to 12 fictional offline movies with original cover artwork in portable or offline builds).
 
-![The New Releases display between the Action and Comedy shelves](docs/store.png)
+![The New Releases display inside Jungle Video](docs/store.png)
 
 ## Using the store
 
 1. Choose **Sign in with Plex**. On a trusted device, you can check **Remember me on this device** before choosing **Continue to Plex**. Plex opens in the same tab.
-2. Approve Aisle 95 on Plex. Plex returns you to the store automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
-3. Choose an owned or shared server if you have more than one. Aisle 95 automatically loads every accessible movie and TV library on that server. The loading indicator shows which library is loading and how many titles have arrived.
+2. Approve Jungle Video on Plex. Plex returns you to the store automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
+3. Choose an owned or shared server if you have more than one. Jungle Video automatically loads every accessible movie and TV library on that server. The loading indicator shows which library is loading and how many titles have arrived.
 4. Browse as soon as the first batch arrives. Walk between aisles, select the aisle number to open the directory, or search across libraries by title, year, genre or edition. Select **Find on shelf** on a tape to face its exact location. The wall sign shows your server name.
 5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same session remembers the episode you picked.
 6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and tape. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
@@ -28,7 +28,7 @@ Each Plex item keeps its shelf position for the life of the tab, including when 
 
 ## Play on another device
 
-This Phase 2 feature is experimental. Open a Plex player signed in to your account and select **Find a Plex player** on a movie or episode. Choose a trusted device. Only linked players reported by the selected server with playback, timeline and queue support appear. Aisle 95 checks for a response before offering playback.
+This Phase 2 feature is experimental. Open a Plex player signed in to your account and select **Find a Plex player** on a movie or episode. Choose a trusted device. Only linked players reported by the selected server with playback, timeline and queue support appear. Jungle Video checks for a response before offering playback.
 
 **Play now**, **Resume** or **Start over** requests a new queue on the selected device and can interrupt existing playback. Resume uses the position Plex reported when the library or episode list loaded. A sent request does not guarantee playback. If a player is missing or playback fails, check the device, account permissions and remote playback restrictions, or open Plex Web.
 
@@ -42,30 +42,30 @@ Remote playback requests a [temporary token from the selected server](https://de
 
 During sign-in, the tab temporarily stores the PIN ID, client identifier, expiry and remember-me choice for the redirect. A device identifier and demo favorites can persist locally.
 
-**Remember me on this device** saves your Plex account token (with a selectable 7-day or 24-hour expiry), selected server ID, catalog metadata and per-account My List in this site’s local storage. Scripts running on this origin can read them. Leave this option unchecked on shared devices. On reload, Aisle 95 checks expiry and access with Plex and reconnects to the server before using a matching catalog up to 15 minutes old. It fetches server credentials and artwork afresh. If space is limited, the app tries saving without synopses, then falls back to reloading titles from Plex. You can switch Plex Home profiles (with PIN protection when required), customize the entrance neon sign and per-library visibility, browse **Most Popular** (matched locally via Plex external GUIDs), **Continue Watching**, **Recently Added**, **Collections** and **Staff Picks**, or clear all saved browser data at any time.
+**Remember me on this device** saves your Plex account token (with a selectable 7-day or 24-hour expiry), selected server ID, catalog metadata and per-account My List in this site’s local storage. Scripts running on this origin can read them. Leave this option unchecked on shared devices. On reload, Jungle Video checks expiry and access with Plex and reconnects to the server before using a matching catalog up to 15 minutes old. It fetches server credentials and artwork afresh. If space is limited, the app tries saving without synopses, then falls back to reloading titles from Plex. You can switch Plex Home profiles (with PIN protection when required), customize the entrance neon sign and per-library visibility, browse **Most Popular** (matched locally via Plex external GUIDs), **Continue Watching**, **Recently Added**, **Collections** and **Staff Picks**, or clear all saved browser data at any time.
 
-**Sign out of Aisle 95** clears the remembered Plex data for this site. Without Remember me, reloading also ends the session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
+**Sign out of Jungle Video** clears the remembered Plex data for this site. Without Remember me, reloading also ends the session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
 
 ### Server connections
 
-Aisle 95 tries remote HTTPS addresses and Plex Relay, checking the server identity before sending its access token. Some servers only allow Plex Web to read the anonymous identity response. If the browser cannot read it for a public IPv4 `plex.direct` address on port 32400, the app sends that origin and expected machine ID to its own `plex-identity` function. The function checks the server’s public HTTPS identity and returns a match or failure status. It receives no Plex token, library data or local address. Authenticated library requests go directly from the browser to Plex.
+Jungle Video tries remote HTTPS addresses and Plex Relay, checking the server identity before sending its access token. Some servers only allow Plex Web to read the anonymous identity response. If the browser cannot read it for a public IPv4 `plex.direct` address on port 32400, the app sends that origin and expected machine ID to its own `plex-identity` function. The function checks the server’s public HTTPS identity and returns a match or failure status. It receives no Plex token, library data or local address. Authenticated library requests go directly from the browser to Plex.
 
 If remote access fails and Plex lists a secure local address, choose **Try local network**. Allow local network access in your browser’s site settings if prompted. For embedded browsers that deny this permission, run the app on localhost on the same network as the server. The app only tries addresses Plex lists for the selected server. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable.
 
 ## Controls
 
-| Action                       | Desktop                   | Touch              |
-| ---------------------------- | ------------------------- | ------------------ |
-| Walk                         | W A S D or Gamepad stick  | On-screen joystick |
-| Look around                  | Drag, arrow keys, Gamepad | Drag the scene     |
-| Pick up                      | Click a case              | Tap a case         |
-| Flip                         | Click the case or press F | Tap the case       |
-| Browse adjacent titles       | Left and right arrows     | On-screen arrows   |
-| Put back                     | Esc or Put back           | Put back           |
-| Find a title                 | / or the search icon      | Search icon        |
-| Teleport to a category       | M or the Teleport button  | Teleport button    |
-| Ask the clerk for a pick     | Click clerk or Ask clerk  | Ask clerk button   |
-| Return to the center display | Home or the Aisle 95 logo | Aisle 95 logo      |
+| Action                       | Desktop                       | Touch              |
+| ---------------------------- | ----------------------------- | ------------------ |
+| Walk                         | W A S D or Gamepad stick      | On-screen joystick |
+| Look around                  | Drag, arrow keys, Gamepad     | Drag the scene     |
+| Pick up                      | Click a case                  | Tap a case         |
+| Flip                         | Click the case or press F     | Tap the case       |
+| Browse adjacent titles       | Left and right arrows         | On-screen arrows   |
+| Put back                     | Esc or Put back               | Put back           |
+| Find a title                 | / or the search icon          | Search icon        |
+| Teleport to a category       | M or the Teleport button      | Teleport button    |
+| Ask the clerk for a pick     | Click clerk or Ask clerk      | Ask clerk button   |
+| Return to the center display | Home or the Jungle Video logo | Jungle Video logo  |
 
 ## Run and test
 
@@ -91,8 +91,10 @@ See the [Phase 3 benchmark](docs/phase-3-validation.md) for simulated libraries 
 
 ## Releases and next phases
 
-**Verify prototype** builds the app, checks formatting, runs `npm run smoke`, runs the Chromium suite, checks cross-browser support in Firefox, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. **Staged release and rollback** builds reproducible artifacts with SHA-256 checksums, gates production promotion on environment approval, and supports versioned rollbacks without Plex credentials. See the [self-hosting and release runbook](docs/self-hosting-and-release.md), [security and privacy review](docs/security-and-privacy-review.md), and [support and triage guide](docs/support-and-triage.md). Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build && npm run smoke`, the publish directory is `dist`, and the identity helper lives in the default `netlify/functions` directory.
+**Verify prototype** builds the app, checks formatting, runs `npm run smoke`, runs the Chromium suite, checks cross-browser support in Firefox, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. **Staged release and rollback** builds reproducible artifacts with SHA-256 checksums, gates production promotion on environment approval, and supports versioned rollbacks without Plex credentials. See the [self-hosting and release runbook](docs/self-hosting-and-release.md), [security and privacy review](docs/security-and-privacy-review.md), and [support and triage guide](docs/support-and-triage.md).
 
-_Aisle 95 is an independent project and is not affiliated with or endorsed by Plex, Inc._
+The public store runs on Netlify. The build command is `npm run build && npm run smoke`, the publish directory is `dist`, and the identity helper lives in the default `netlify/functions` directory.
+
+_Jungle Video is an independent project and is not affiliated with or endorsed by Plex, Inc._
 
 **Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).

@@ -225,7 +225,7 @@ export function setupAccount(
         return
       }
       status.textContent =
-        'Tab storage is unavailable. Approve Aisle 95 on Plex, then return to this tab.'
+        'Tab storage is unavailable. Approve Jungle Video on Plex, then return to this tab.'
       const granted = await pin.finish()
       signal.throwIfAborted()
       approved(granted, persist.checked, chosenTtl())
@@ -484,7 +484,7 @@ export function setupAccount(
           render(
             server.name,
             err.message +
-              ' Your browser may ask for permission to use the local network. Aisle 95 only contacts this server and doesn’t scan for devices.',
+              ' Your browser may ask for permission to use the local network. Jungle Video only contacts this server and doesn’t scan for devices.',
           )
           action('Try local network', () => select(server, true, restore))
           if (routes.remote.length || routes.relay.length)

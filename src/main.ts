@@ -144,9 +144,11 @@ function bindBackdropClose(dialog: HTMLDialogElement) {
 }
 
 async function start() {
-  await Promise.all(
-    ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
-  )
+  const brand = el<HTMLImageElement>('#loading .brand')
+  await Promise.all([
+    ...['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
+    brand.decode().catch(() => {}),
+  ])
   const audio = new StoreAudio()
   const prefs = loadUiPrefs()
   const covers = await loadCovers()
@@ -299,7 +301,7 @@ async function start() {
     if (context) {
       scale = 1
       resize()
-      store = createStore(collection, redraw)
+      store = createStore(collection, brand, redraw)
       reset()
     }
   }
@@ -324,7 +326,7 @@ async function start() {
         if (context) {
           scale = 1
           resize()
-          store = createStore(collection, redraw)
+          store = createStore(collection, brand, redraw)
           const spot = next.floor ? randomGenreSpot(next.floor) : undefined
           initialGenre = spot?.genre
           if (spot) faceShelf(spot.aisle, spot.shelf)
@@ -373,7 +375,7 @@ async function start() {
   }
 
   const renderer = new T.WebGLRenderer({ canvas, context })
-  store = createStore(collection, redraw)
+  store = createStore(collection, brand, redraw)
   const camera = new T.PerspectiveCamera(55, 1, 0.035, 40)
   camera.rotation.order = 'YXZ'
   let yaw = 0,
@@ -883,7 +885,7 @@ async function start() {
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false
     store?.dispose()
-    store = createStore(collection, redraw)
+    store = createStore(collection, brand, redraw)
     sync()
     redraw()
   })
