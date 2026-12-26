@@ -5,7 +5,7 @@ import * as art from './art'
 import { shoppers } from './shoppers'
 import { featured } from './catalog'
 import type { Collection } from './collection'
-import { fixtures, genre, spacing, shelfNames } from './floor'
+import { fixtures, genre, mediaLabel, plankBaseY, rowHeight, spacing, shelfNames } from './floor'
 
 type Paint = string | T.Texture
 const pi = Math.PI
@@ -17,15 +17,66 @@ const flat = new T.PlaneGeometry()
 const plastic = new RoundedBoxGeometry(1, 1, 1, 1, 0.028)
 const up = new T.Vector3(0, 1, 0)
 
+let cachedSurfaces:
+  | {
+      soft: T.CanvasTexture
+      shade: T.CanvasTexture
+      oak: T.CanvasTexture
+      carpet: T.CanvasTexture
+      ceiling: T.CanvasTexture
+    }
+  | undefined
+
 function surfaces(server?: string) {
-  return {
+  cachedSurfaces ??= {
     soft: art.fade(true),
     shade: art.fade(),
     oak: art.wood(),
-    neon: art.neon(server),
     carpet: art.carpet(),
     ceiling: art.ceiling(),
   }
+  return {
+    ...cachedSurfaces,
+    neon: art.neon(server),
+  }
+}
+
+function bakeStaticGeometry(scene: T.Group) {
+  // Bake static geometry into one draw call per material. Keep the individual
+  // case boxes and shelves for precise picking and occlusion tests.
+  scene.updateMatrixWorld(true)
+  const batches = new Map<T.MeshBasicMaterial, T.BufferGeometry[]>()
+  scene.traverse((obj) => {
+    if (!(obj instanceof T.Mesh) || obj.material.transparent) return
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
+    geo.applyMatrix4(obj.matrixWorld)
+    const normal = geo.attributes.normal
+    const position = geo.attributes.position
+    if (normal && position) {
+      const colors = new Float32Array(normal.count * 3)
+      for (let i = 0; i < normal.count; i++) {
+        const height = position.getY(i)
+        const amount =
+          (1 - 0.61 * Math.abs(normal.getX(i)) - 0.58 * Math.max(0, -normal.getY(i))) *
+          (0.46 + 0.54 * Math.min(1, height / 1.35))
+        colors.fill(amount, i * 3, i * 3 + 3)
+      }
+      geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+      obj.material.vertexColors = true
+    }
+    let list = batches.get(obj.material)
+    if (!list) {
+      list = []
+      batches.set(obj.material, list)
+    }
+    list.push(geo)
+    obj.visible = false
+  })
+  batches.forEach((parts, mat) => {
+    const merged = mergeGeometries(parts)
+    for (const part of parts) part.dispose()
+    if (merged) scene.add(new T.Mesh(merged, mat))
+  })
 }
 
 function disposeGroup(group: T.Object3D, retained: WeakSet<T.Texture>) {
@@ -131,7 +182,7 @@ function buildAisle(
   }
   function tape(g: T.Group, id: number, x: number, y: number, z: number, spine = false, s = 1) {
     if (!detailed) {
-      box(g, x, y + 0.325, z - 0.06, 0.43, 0.65, 0.12, art.colors[id % art.colors.length])
+      box(g, x, y + 0.325, z - 0.06, 0.43, 0.65, 0.12, art.colors[id % art.colors.length]!)
       return
     }
     const cover = collection.tape(id)
@@ -206,7 +257,7 @@ function buildAisle(
       box(wall, 0, top / 2, -0.06, w, top, 0.12, '#142c64')
       box(wall, 0, 1.25, 0.01, w, 2.5, 0.09, '#a96540')
       for (let j = 0; j < 3; j++)
-        box(wall, 0, 2.88 - j * 0.135, 0.07, w, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j])
+        box(wall, 0, 2.88 - j * 0.135, 0.07, w, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j]!)
       if (!i) {
         wash(wall, 0, 3.5, 0.13, 6.5, 1.14, '#fb1267', 0.42, soft, true)
         wash(wall, 0, 3.5, 0.14, 5, 0.96, 'white', 1, neon)
@@ -219,14 +270,15 @@ function buildAisle(
       if (!cases.length) return
       const rack = group(x, 0, z, angle)
       const rows = side ? floor.sideRows : 2
-      const height = 1.84 + (rows - 2) * 0.751
+      const height = 1.84 + (rows - 2) * rowHeight
       shelf(rack, 3.16, height, 0.74)
-      for (let row = 0; row < rows; row++) plank(rack, 0.314 + row * 0.751, 3.08, 0.76)
+      for (let row = 0; row < rows; row++) plank(rack, plankBaseY + row * rowHeight, 3.08, 0.76)
       for (const slot of cases) tape(rack, slot.item.id, slot.x, slot.y, 0.325)
-      const name = genre(cases.map((slot) => slot.item))
+      const caseItems = cases.map((slot) => slot.item)
+      const name = genre(caseItems)
       const sign = side
-        ? shelfNames[side] + ' · ' + name
-        : index + 1 + ' · ' + (cases[0].item.type === 'show' ? 'TV' : 'Movies') + ' · ' + name
+        ? shelfNames[side]! + ' · ' + name
+        : index + 1 + ' · ' + mediaLabel(caseItems) + ' · ' + name
       if (detailed) header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, 0.83, true)
       else box(rack, 0, height + 0.143, 0, 3.24, 0.35, 0.83, blue)
       box(rack, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)
@@ -252,7 +304,7 @@ function buildAisle(
       box(wall, 0, top / 2, -0.06, 14.4, top, 0.12, '#142c64')
       box(wall, 0, 1.25, 0.01, 14.4, 2.5, 0.09, '#c28252')
       for (let j = 0; j < 3; j++)
-        box(wall, 0, 2.88 - j * 0.135, 0.07, 14.4, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j])
+        box(wall, 0, 2.88 - j * 0.135, 0.07, 14.4, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j]!)
       box(wall, 0, 3.98, 0.06, 14.4, 0.25, 0.12, '#091631')
       wash(wall, 0, 3.81, 0.13, 14.4, 0.54, '#000318', 0.65, shade)
       for (let j = -4; j <= 4; j++) {
@@ -276,7 +328,7 @@ function buildAisle(
     box(soffit, 0, 3.43, 0, 14.4, 1.38, 0.18, '#0a2050')
     box(soffit, 0, 4.03, 0.1, 14.4, 0.17, 0.24, '#081633')
     for (let i = 0; i < 3; i++)
-      box(soffit, 0, 3.018 - i * 0.094, 0.105, 14.4, 0.076, 0.05, ['#ffb52d', '#ef722d', '#dc352a'][i])
+      box(soffit, 0, 3.018 - i * 0.094, 0.105, 14.4, 0.076, 0.05, ['#ffb52d', '#ef722d', '#dc352a'][i]!)
     wash(soffit, 0, 3.52, 0.12, 6.5, 1.14, '#fb1267', 0.42, soft, true)
     wash(soffit, 0, 3.52, 0.14, 4.2, 0.81, 'white', 1, neon)
     const rack = group(0, 0, -0.38)
@@ -321,7 +373,7 @@ function buildAisle(
           const spine = j === 0 || (j === 1 && (k < 6 || k >= 13))
           const step = spine ? 0.116 : 0.37
           if (pos + step > 2.1) break
-          tape(g, ids[(k + j) % ids.length], pos + step / 2, y, 0.42, spine, 0.786)
+          tape(g, ids[(k + j) % ids.length]!, pos + step / 2, y, 0.42, spine, 0.786)
           pos += step
         }
       }
@@ -378,31 +430,7 @@ function buildAisle(
     })
     wash(desk, 0, 2.13, -0.82, 3.4, 0.99, 'white', 1, logo)
   }
-  // Bake static geometry into one draw call per material. Keep the individual
-  // case boxes and shelves for precise picking and occlusion tests.
-
-  scene.updateMatrixWorld(true)
-  const batches = new Map<T.MeshBasicMaterial, T.BufferGeometry[]>()
-  scene.traverse((obj) => {
-    if (!(obj instanceof T.Mesh) || obj.material.transparent) return
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
-    geo.applyMatrix4(obj.matrixWorld)
-    const normal = geo.attributes.normal
-    const colors = new Float32Array(normal.count * 3)
-    for (let i = 0; i < normal.count; i++) {
-      const height = geo.attributes.position.getY(i)
-      const amount =
-        (1 - 0.61 * Math.abs(normal.getX(i)) - 0.58 * Math.max(0, -normal.getY(i))) *
-        (0.46 + 0.54 * Math.min(1, height / 1.35))
-      colors.fill(amount, i * 3, i * 3 + 3)
-    }
-    geo.setAttribute('color', new T.BufferAttribute(colors, 3))
-    obj.material.vertexColors = true
-    if (!batches.has(obj.material)) batches.set(obj.material, [])
-    batches.get(obj.material)!.push(geo)
-    obj.visible = false
-  })
-  batches.forEach((parts, mat) => scene.add(new T.Mesh(mergeGeometries(parts), mat)))
+  bakeStaticGeometry(scene)
 
   scene.position.x = offset
   scene.updateMatrixWorld(true)
@@ -502,6 +530,8 @@ export function createStore(collection: Collection, redraw: () => void) {
     tape.getWorldQuaternion(highlight.quaternion)
     highlight.scale.copy(tape.scale).addScalar(0.029)
   }
+  const moveScratch = new T.Vector3()
+  const obstacleCenter = new T.Vector3()
   function move(position: T.Vector3, dx: number, dz: number) {
     const edge = spacing / 2 - 0.45
     const right = (Math.max(1, floor?.count ?? 1) - 1) * spacing + edge
@@ -509,25 +539,23 @@ export function createStore(collection: Collection, redraw: () => void) {
     position.x = T.MathUtils.clamp(position.x + dx, floor ? -edge : -6.65, floor ? right : 6.65)
     position.z = T.MathUtils.clamp(position.z + dz, -depth, depth)
     for (const { x, z, w, d, a } of obstacles) {
-      const v = position
-        .clone()
-        .sub(new T.Vector3(x, 0, z))
-        .applyAxisAngle(up, -a)
-      const ddx = w / 2 + 0.37 - Math.abs(v.x),
-        ddz = d / 2 + 0.37 - Math.abs(v.z)
+      obstacleCenter.set(x, 0, z)
+      moveScratch.copy(position).sub(obstacleCenter).applyAxisAngle(up, -a)
+      const ddx = w / 2 + 0.37 - Math.abs(moveScratch.x),
+        ddz = d / 2 + 0.37 - Math.abs(moveScratch.z)
       if (ddx <= 0 || ddz <= 0) continue
-      if (ddx < ddz) v.x += Math.sign(v.x) * ddx
-      else v.z += Math.sign(v.z) * ddz
-      v.applyAxisAngle(up, a)
-      position.x = x + v.x
-      position.z = z + v.z
+      if (ddx < ddz) moveScratch.x += (moveScratch.x < 0 ? -1 : 1) * ddx
+      else moveScratch.z += (moveScratch.z < 0 ? -1 : 1) * ddz
+      moveScratch.applyAxisAngle(up, a)
+      position.x = x + moveScratch.x
+      position.z = z + moveScratch.z
     }
   }
 
   function dispose() {
     for (const index of parts.keys()) unload(index)
     disposeGroup(scene, retained)
-    for (const texture of Object.values(shared)) texture.dispose()
+    shared.neon.dispose()
   }
   return {
     scene,

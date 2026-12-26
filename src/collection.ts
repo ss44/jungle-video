@@ -28,7 +28,7 @@ export function demo(art: Tape[]): Collection {
     items: catalog,
     order: featured,
     label: 'New Releases',
-    tape: (id) => art[id],
+    tape: (id) => art[id]!,
     saved,
     dispose() {
       for (const { cover, spine } of art) {
@@ -41,7 +41,7 @@ export function demo(art: Tape[]): Collection {
 }
 
 function caseArt(item: Movie) {
-  const accent = colors[item.id % colors.length]
+  const accent = colors[item.id % colors.length]!
   const cover = paint(320, 480, (c) => {
     const bg = c.createLinearGradient(0, 0, 170, 480)
     bg.addColorStop(0, '#182753')
@@ -96,16 +96,50 @@ export function plexCollection(
   const art = new Map<number, Tape>()
   const loaded = new Set<number>()
   const users = new Map<number, number>()
+  const pending = new Map<number, { controller: AbortController; promise: Promise<boolean> }>()
   function tape(id: number) {
-    if (!art.has(id)) art.set(id, caseArt(items[id]))
+    if (!art.has(id)) {
+      const item = items[id]
+      if (!item) throw new Error(`Missing catalog item at slot ${id}`)
+      art.set(id, caseArt(item))
+    }
     return art.get(id)!
   }
   function release(id: number) {
+    const job = pending.get(id)
+    if (job) {
+      job.controller.abort()
+      pending.delete(id)
+    }
     const old = art.get(id)
     old?.cover.dispose()
     old?.spine.dispose()
     art.delete(id)
     loaded.delete(id)
+  }
+  function loadPoster(id: number, item: PlexMovie): Promise<boolean> {
+    const existing = pending.get(id)
+    if (existing) return existing.promise
+    const controller = new AbortController()
+    const promise = (async () => {
+      const image = await getPoster(connection, item.thumb!, controller.signal).catch(() => undefined)
+      if (!image) return false
+      try {
+        if (controller.signal.aborted || items[id] !== item) return false
+        const current = tape(id)
+        const canvas = current.cover.image as HTMLCanvasElement
+        canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+        current.cover.needsUpdate = true
+        loaded.add(id)
+        return true
+      } finally {
+        image.close()
+      }
+    })().finally(() => {
+      if (pending.get(id)?.controller === controller) pending.delete(id)
+    })
+    pending.set(id, { controller, promise })
+    return promise
   }
   return {
     connection,
@@ -121,37 +155,32 @@ export function plexCollection(
     label: 'All Libraries',
     tape,
     dispose() {
-      art.forEach((_, id) => release(id))
+      const allIds = new Set([...art.keys(), ...pending.keys()])
+      allIds.forEach(release)
+      users.clear()
     },
     posters(ids, draw, signal) {
+      if (signal.aborted) return
       // Search, inspection and nearby shelves share artwork until their last user leaves.
-      for (const id of ids) users.set(id, (users.get(id) ?? 0) + 1)
-      const queue = ids.filter((id) => !loaded.has(id) && items[id].thumb)
+      const unique = [...new Set(ids)].filter((id) => items[id] !== undefined)
+      if (!unique.length) return
+      for (const id of unique) users.set(id, (users.get(id) ?? 0) + 1)
+      const queue = unique.filter((id) => !loaded.has(id) && items[id]?.thumb)
       async function worker() {
         while (queue.length && !signal.aborted) {
           const id = queue.shift()!
           const item = items[id]
-          if (!item) continue
-          const image = await getPoster(connection, item.thumb!, signal).catch(() => undefined)
-          if (image) {
-            if (!signal.aborted && items[id] === item) {
-              const current = tape(id)
-              const canvas = current.cover.image
-              canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-              current.cover.needsUpdate = true
-              loaded.add(id)
-              draw(id, current)
-            }
-            image.close()
-          }
+          if (!item?.thumb) continue
+          const ok = await loadPoster(id, item)
+          if (ok && !signal.aborted && items[id] === item) draw(id, tape(id))
         }
       }
-      for (let i = 0; i < Math.min(4, ids.length); i++) void worker()
+      for (let i = 0; i < Math.min(4, queue.length); i++) void worker()
       signal.addEventListener(
         'abort',
         () => {
-          for (const id of ids) {
-            const count = users.get(id)! - 1
+          for (const id of unique) {
+            const count = (users.get(id) ?? 0) - 1
             if (count > 0) users.set(id, count)
             else {
               users.delete(id)

@@ -1,4 +1,4 @@
-export const catalog = [
+const rawCatalog = [
   [
     'Night Shift',
     '1995',
@@ -95,14 +95,16 @@ export const catalog = [
     'PG',
     'The stars are falling one by one. A young knight must convince the last sky dragon to carry her beyond the mountains before the heavens go dark.',
   ],
-].map(([title, year, genre, runtime, rating, summary], id) => ({
+] as const
+
+export const catalog = rawCatalog.map(([title, year, genre, runtime, rating, summary], id) => ({
   id,
-  title,
-  year,
-  genre,
-  runtime,
-  rating,
-  summary,
+  title: title as string,
+  year: year as string,
+  genre: genre as string,
+  runtime: runtime as string,
+  rating: rating as string,
+  summary: summary as string,
 }))
 export type Movie = (typeof catalog)[number]
 export const featured = [0, 1, 2, 3, 4, 5, 9, 7, 6, 11, 10, 8]

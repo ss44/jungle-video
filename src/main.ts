@@ -5,6 +5,7 @@ import '@fontsource/barlow/latin-700.css'
 import '@fontsource/yellowtail/latin-400.css'
 import './style.css'
 import {
+  createElement,
   createIcons,
   Search,
   Bookmark,
@@ -47,15 +48,25 @@ const canvas = el<HTMLCanvasElement>('#world')
 const fullscreen = el('#screen')
 fullscreen.hidden = !document.fullscreenEnabled
 fullscreen.onclick = async () => {
-  if (document.fullscreenElement) await document.exitFullscreen()
-  else await document.documentElement.requestFullscreen()
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    // Fullscreen can be blocked by browser policy or permissions.
+  }
 }
 document.onfullscreenchange = () => {
   const full = !!document.fullscreenElement
   fullscreen.title = full ? 'Exit fullscreen' : 'Enter fullscreen'
   fullscreen.setAttribute('aria-label', fullscreen.title)
-  fullscreen.innerHTML = full ? '<i data-lucide="minimize"></i>' : '<i data-lucide="maximize"></i>'
-  createIcons({ icons })
+  fullscreen.replaceChildren(createElement(full ? Minimize : Maximize))
+}
+const movementKey = (e: KeyboardEvent) => {
+  if (e.code === 'KeyW') return 'w'
+  if (e.code === 'KeyA') return 'a'
+  if (e.code === 'KeyS') return 's'
+  if (e.code === 'KeyD') return 'd'
+  return e.key.toLowerCase()
 }
 async function start() {
   await Promise.all(
@@ -71,8 +82,10 @@ async function start() {
   const library = setupLibrary(collection, context ? jump : undefined)
   let store: ReturnType<typeof createStore>
   let aisle = 0
+  let schedule = () => {}
   function redraw() {
     dirty = true
+    schedule()
   }
   function setupPlex() {
     setupAccount(
@@ -82,15 +95,19 @@ async function start() {
         collection = next
         library.setCollection(next)
         if (context) {
+          scale = 1
+          resize()
           store = createStore(collection, redraw)
-          jump(next.floor.aisle(next.order[0]))
+          const first = next.order[0]
+          jump(first !== undefined ? next.floor.aisle(first) : next.floor.firstOccupied())
         } else library.browse(false)
       },
       (changed) => {
         library.update(changed)
         if (!context) return
         if (hover && changed.has(hover.userData.id)) highlight()
-        if (aisle >= (collection.floor?.count ?? 0)) jump(0)
+        const floor = collection.floor
+        if (floor && (aisle >= floor.count || !floor.contents(aisle).length)) jump(floor.firstOccupied())
         else {
           sync()
           if (dirty) store.move(camera.position, 0, 0)
@@ -115,11 +132,15 @@ async function start() {
   camera.rotation.order = 'YXZ'
   let yaw = 0,
     pitch = -0.088,
-    dirty = true
+    dirty = true,
+    contextLost = false
   const hint = el('#hint')
   let hover: T.Mesh | undefined
+  let hintWidth = 0,
+    hintHeight = 0
   let scale = 1
   function resize() {
+    if (!innerWidth || !innerHeight) return
     camera.aspect = innerWidth / innerHeight
     camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2 * Math.atan(0.97 / camera.aspect)), 55, 80)
     camera.updateProjectionMatrix()
@@ -127,35 +148,46 @@ async function start() {
       scale * Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)),
     )
     renderer.setSize(innerWidth, innerHeight, false)
-    dirty = true
+    redraw()
   }
   function sync(walking = false) {
     const index = store.sync(camera.position.x)
     if (walking && aisle === index) return
     aisle = index
-    const count = collection.floor?.count ?? 0
+    const floor = collection.floor
+    const count = floor?.count ?? 0
     el('#aisles').hidden = count <= 1
     el('#aisles span').textContent = 'Aisle ' + (aisle + 1) + ' / ' + count
-    el<HTMLButtonElement>('#aislePrev').disabled = !aisle
-    el<HTMLButtonElement>('#aisleNext').disabled = aisle >= count - 1
+    el<HTMLButtonElement>('#aislePrev').disabled = !floor || floor.stepOccupied(aisle, -1) === undefined
+    el<HTMLButtonElement>('#aisleNext').disabled = !floor || floor.stepOccupied(aisle, 1) === undefined
   }
   function jump(index: number, id?: number) {
-    aisle = index
+    const count = Math.max(1, collection.floor?.count ?? 1)
+    aisle = T.MathUtils.clamp(index, 0, count - 1)
     reset()
     if (id === undefined || !collection.floor) return
     const tape = store.find(id)
     if (!tape) return
     const { shelf } = collection.floor.locate(id)
+    const fixture = fixtures[shelf]
+    if (!fixture) return
     const target = tape.getWorldPosition(new T.Vector3())
-    yaw = fixtures[shelf].angle
+    yaw = fixture.angle
     const distance = 1.55
     camera.position.set(target.x + distance * Math.sin(yaw), 1.55, target.z + distance * Math.cos(yaw))
+    store.move(camera.position, 0, 0)
     pitch = Math.atan2(target.y - camera.position.y, distance)
     highlight(tape, innerWidth / 2, innerHeight / 2)
     canvas.focus()
   }
-  el('#aislePrev').onclick = () => jump(aisle - 1)
-  el('#aisleNext').onclick = () => jump(aisle + 1)
+  el('#aislePrev').onclick = () => {
+    const prev = collection.floor?.stepOccupied(aisle, -1)
+    if (prev !== undefined) jump(prev)
+  }
+  el('#aisleNext').onclick = () => {
+    const next = collection.floor?.stepOccupied(aisle, 1)
+    if (next !== undefined) jump(next)
+  }
   function reset() {
     camera.position.set(
       aisle * spacing,
@@ -168,8 +200,8 @@ async function start() {
     sync()
     yaw = 0
     pitch = -0.088
-    dirty = true
     highlight()
+    redraw()
   }
   resize()
   window.addEventListener('resize', resize)
@@ -187,17 +219,27 @@ async function start() {
     return store.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
   }
   function highlight(tape?: T.Mesh, x = 0, y = 0) {
-    if (tape !== hover) {
+    const changed = tape !== hover
+    if (changed) {
       hover = tape
       store.highlightTape(tape)
-      dirty = true
+      redraw()
     }
     hint.hidden = !tape
     canvas.style.cursor = tape ? 'pointer' : down ? 'grabbing' : 'grab'
     if (tape) {
-      hint.textContent = collection.items[tape.userData.id].title
-      hint.style.left = Math.min(x + 16, innerWidth - hint.offsetWidth - 8) + 'px'
-      hint.style.top = Math.min(y + 16, innerHeight - hint.offsetHeight - 8) + 'px'
+      const item = collection.items[tape.userData.id]
+      if (!item) {
+        hint.hidden = true
+        return
+      }
+      if (changed) {
+        hint.textContent = item.title
+        hintWidth = hint.offsetWidth
+        hintHeight = hint.offsetHeight
+      }
+      hint.style.left = Math.min(x + 16, innerWidth - hintWidth - 8) + 'px'
+      hint.style.top = Math.min(y + 16, innerHeight - hintHeight - 8) + 'px'
     }
   }
   canvas.onpointerdown = (e) => {
@@ -218,7 +260,7 @@ async function start() {
     if (!down.moved) return
     yaw += (x - down.px) * 0.0045
     pitch += (y - down.py) * 0.0037
-    dirty = true
+    redraw()
     down.px = x
     down.py = y
   }
@@ -239,6 +281,7 @@ async function start() {
   }
   canvas.onpointercancel = () => {
     down = undefined
+    tapped = false
     highlight()
   }
   canvas.onpointerleave = () => highlight()
@@ -249,6 +292,7 @@ async function start() {
       .set((e.clientX - r.left - r.width / 2) / 33, (e.clientY - r.top - r.height / 2) / 33)
       .clampLength(0, 1)
     el('#stick div').style.transform = 'translate(' + joy.x * 30 + 'px,' + joy.y * 30 + 'px)'
+    schedule()
   }
   function release() {
     joy.set(0, 0)
@@ -264,46 +308,92 @@ async function start() {
   stick.onlostpointercapture = release
   window.addEventListener('keydown', (e) => {
     if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
-    const k = e.key.toLowerCase()
-    if (k === '/') {
+    const k = movementKey(e)
+    if (e.key === '/') {
       e.preventDefault()
       library.browse(false)
       return
     }
-    if (k === 'enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) {
+    const activeEl = document.activeElement
+    const interactive =
+      activeEl instanceof HTMLElement &&
+      !!activeEl.closest('a, button, input, select, textarea, [role="button"]')
+    if (k === 'enter' && !e.repeat && !interactive) {
       // Prevent Enter from also activating the newly focused dialog close button.
       e.preventDefault()
       const hit = pick(innerWidth / 2, innerHeight / 2)
       if (hit) library.openTape(hit.userData.id)
       return
     }
-    if (k === 'home') reset()
+    if (k === 'home') {
+      e.preventDefault()
+      reset()
+    }
     keys.add(k)
+    schedule()
   })
-  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
+  window.addEventListener('keyup', (e) => {
+    keys.delete(movementKey(e))
+    keys.delete(e.key.toLowerCase())
+  })
   window.addEventListener('blur', () => {
     keys.clear()
     release()
     down = undefined
+    tapped = false
     highlight()
   })
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
   let last = 0,
-    lastShopperFrame = 0
+    lastShopperFrame = 0,
+    rafId = 0
   const people = el('#people')
   let showPeople = !matchMedia('(prefers-reduced-motion: reduce)').matches
   function showShoppers(show: boolean) {
     showPeople = show
     people.title = show ? 'Hide shoppers' : 'Show shoppers'
     people.setAttribute('aria-pressed', String(show))
-    dirty = true
+    redraw()
   }
   showShoppers(showPeople)
   people.onclick = () => showShoppers(!showPeople)
   let samples = 0,
     elapsed = 0
+  function needsLoop() {
+    if (contextLost || document.hidden) return false
+    if (dirty) return true
+    if (library.active()) return false
+    return showPeople || keys.size > 0 || joy.lengthSq() > 0
+  }
+  schedule = () => {
+    if (rafId || !needsLoop()) return
+    last = performance.now()
+    rafId = requestAnimationFrame(frame)
+  }
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('close', schedule)
+  }
+  document.addEventListener('visibilitychange', schedule)
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    contextLost = true
+    if (rafId) {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    if (!library.active()) library.browse(false)
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false
+    store.dispose()
+    store = createStore(collection, redraw)
+    sync()
+    redraw()
+  })
   function frame(t: number) {
-    const dt = Math.min(0.06, (t - last) / 1000)
+    rafId = 0
+    if (contextLost) return
+    const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
     last = t
     if (library.active() && (hover || keys.size || joy.lengthSq())) {
       keys.clear()
@@ -331,7 +421,7 @@ async function start() {
         // do not indicate how quickly we can draw the store.
         elapsed += dt
         if (++samples === 12) {
-          const fps = samples / elapsed
+          const fps = elapsed > 0 ? samples / elapsed : 60
           const next = T.MathUtils.clamp(
             scale + (fps < 20 ? -0.25 : fps < 32 ? -0.1 : fps > 52 ? 0.05 : 0),
             0.55,
@@ -346,7 +436,7 @@ async function start() {
       }
     }
     if (!document.hidden && !library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
-      store.animate(Math.min(0.12, (t - lastShopperFrame) / 1000), camera.position, true)
+      store.animate(Math.max(0, Math.min(0.12, (t - lastShopperFrame) / 1000)), camera.position, true)
       lastShopperFrame = t
       dirty = true
     }
@@ -356,10 +446,10 @@ async function start() {
       renderer.render(store.scene, camera)
       dirty = false
     }
-    requestAnimationFrame(frame)
+    if (needsLoop()) rafId = requestAnimationFrame(frame)
   }
   reset()
-  frame(0)
+  frame(performance.now())
   // Start network timeouts after WebGL has finished compiling the initial scene.
   setupPlex()
   el('#loading').hidden = true

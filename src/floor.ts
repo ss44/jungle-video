@@ -3,6 +3,10 @@ import type { PlexMovie, Section } from './plex'
 export const spacing = 9.6
 export const columns = 6
 export const endCap = 2 * columns
+export const caseStep = 0.492
+export const rowHeight = 0.751
+export const baseRowY = 0.317
+export const plankBaseY = 0.314
 export const shelfNames = ['End cap', 'Left', 'Right']
 export const fixtures = [
   { x: 0, z: -0.38, angle: 0 },
@@ -10,10 +14,22 @@ export const fixtures = [
   { x: 3.85, z: -2.25, angle: -Math.PI / 2 },
 ]
 
+export function mediaLabel(items: PlexMovie[]) {
+  let hasMovie = false
+  let hasShow = false
+  for (const item of items) {
+    if (item.type === 'show') hasShow = true
+    else hasMovie = true
+    if (hasMovie && hasShow) return 'Movies & TV'
+  }
+  return hasShow ? 'TV' : 'Movies'
+}
+
 export function genre(items: PlexMovie[]) {
   const counts = new Map<string, number>()
   for (const item of items) {
-    const name = item.genre.split(' / ')[0]
+    const name = item.genre.split(' / ')[0] ?? ''
+    if (!name) continue
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
@@ -59,12 +75,24 @@ export class Floor {
     return this.items.slice(index * this.width, (index + 1) * this.width).filter(Boolean)
   }
 
+  firstOccupied() {
+    for (let i = 0; i < this.count; i++) if (this.contents(i).length) return i
+    return 0
+  }
+
+  stepOccupied(from: number, direction: -1 | 1): number | undefined {
+    for (let i = from + direction; i >= 0 && i < this.count; i += direction) {
+      if (this.contents(i).length) return i
+    }
+    return undefined
+  }
+
   locate(id: number) {
     const index = id % this.width
     const shelf = index < endCap ? 0 : 1 + Math.floor((index - endCap) / (this.sideRows * columns))
     const row = Math.floor((shelf ? (index - endCap) % (this.sideRows * columns) : index) / columns)
-    const x = ((index % columns) - 2.5) * 0.492
-    const y = 0.317 + ((shelf ? this.sideRows : 2) - row - 1) * 0.751
+    const x = ((index % columns) - 2.5) * caseStep
+    const y = baseRowY + ((shelf ? this.sideRows : 2) - row - 1) * rowHeight
     return { aisle: this.aisle(id), shelf, row, x, y }
   }
 

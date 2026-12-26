@@ -40,4 +40,93 @@ test('the identity helper rejects private addresses and non-Plex targets before 
   }
   expect((await verify(new Request(endpoint))).status).toBe(405)
   expect((await verify(new Request(endpoint, { method: 'POST', body: '{}' }))).status).toBe(415)
+  // Charset parameter on JSON content-type is accepted (reaches payload validation -> 400).
+  expect(
+    (
+      await verify(
+        new Request(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ origin: 'https://invalid.example', machine: 'mock' }),
+        }),
+      )
+    ).status,
+  ).toBe(400)
+})
+
+test('the identity helper enforces body size cap, same-origin checks, and rate limits', async () => {
+  // Oversized streaming body without Content-Length header must still return 413.
+  const huge = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('x'.repeat(1024)))
+      controller.close()
+    },
+  })
+  const chunked = new Request(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: huge,
+    duplex: 'half',
+  } as RequestInit)
+  expect((await verify(chunked)).status).toBe(413)
+
+  // Malformed Content-Length must be rejected with 413.
+  expect(
+    (
+      await verify(
+        new Request(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': 'not-a-number' },
+          body: '{}',
+        }),
+      )
+    ).status,
+  ).toBe(413)
+
+  // Cross-origin and cross-site requests must be rejected with 403.
+  expect(
+    (
+      await verify(
+        new Request(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil.example',
+          },
+          body: JSON.stringify({ origin: address, machine: 'mock' }),
+        }),
+      )
+    ).status,
+  ).toBe(403)
+  expect(
+    (
+      await verify(
+        new Request(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Sec-Fetch-Site': 'cross-site',
+          },
+          body: JSON.stringify({ origin: address, machine: 'mock' }),
+        }),
+      )
+    ).status,
+  ).toBe(403)
+
+  // Rate limiting trips at >30 requests per IP within a minute.
+  let throttled = 0
+  for (let i = 0; i < 35; i++) {
+    const res = await verify(
+      new Request(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-nf-client-connection-ip': '203.0.113.99',
+        },
+        body: JSON.stringify({ origin: 'https://invalid.example', machine: 'mock' }),
+      }),
+    )
+    if (res.status === 429) throttled++
+  }
+  expect(throttled).toBeGreaterThan(0)
 })
