@@ -1,13 +1,14 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
-test.beforeEach(async ({ page }) => {
+async function openStore(page: Page) {
   await page.goto(pathToFileURL(resolve('dist/index.html')).href)
   await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
-})
+}
 
 test('pick up a tape, read it, save it, and retrieve it after a reload', async ({ page }) => {
+  await openStore(page)
   await page.mouse.move(665, 415)
   await expect(page.locator('#hint')).toHaveText('Deep Signal')
   await page.mouse.click(665, 415)
@@ -28,6 +29,7 @@ test('pick up a tape, read it, save it, and retrieve it after a reload', async (
 })
 
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
+  await openStore(page)
   await page.keyboard.press('/')
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.getByRole('searchbox').fill('horror')
@@ -44,15 +46,19 @@ test('browse by genre, flip with the keyboard and navigate matches', async ({ pa
 })
 
 test('walking and looking change which tapes can be reached, logo resets view', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
+  await openStore(page)
   await page.mouse.move(665, 415)
   await expect(page.locator('#hint')).toHaveText('Deep Signal')
+  // Move a single case width in simulated time. Polling the mouse while holding
+  // D can skip the whole tape on a slow software renderer.
   await page.keyboard.down('d')
-  await expect(async () => {
-    await page.mouse.move(666, 415)
-    await page.mouse.move(665, 415)
-    await expect(page.locator('#hint')).toHaveText('Sunday Club', { timeout: 100 })
-  }).toPass({ timeout: 4000, intervals: [50] })
+  for (let frame = 0; frame < 4; frame++) await page.clock.fastForward(60)
   await page.keyboard.up('d')
+  await page.clock.resume()
+  await page.mouse.move(666, 415)
+  await expect(page.locator('#hint')).toHaveText('Sunday Club')
   await page.locator('header .brand').click()
   await page.mouse.move(665, 415)
   await expect(page.locator('#hint')).toHaveText('Deep Signal')
@@ -67,6 +73,7 @@ test('walking and looking change which tapes can be reached, logo resets view', 
 test.describe('small touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
   test('tap a cover, read the back and return it', async ({ page }) => {
+    await openStore(page)
     await expect(page.locator('#stick')).toBeVisible()
     await page.touchscreen.tap(167, 394)
     await expect(page.locator('#inspect h1')).toHaveText('Deep Signal')
@@ -86,13 +93,14 @@ test('can still browse and inspect movies without WebGL', async ({ page }) => {
       return original.call(this, type, ...args)
     }
   })
-  await page.reload()
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText('Night Shift')
 })
 
 test('reduced motion hides the shoppers until enabled', async ({ page }) => {
+  await openStore(page)
   const people = page.getByRole('button', { name: 'Show shoppers' })
   await expect(people).toHaveAttribute('aria-pressed', 'false')
   await people.click()
