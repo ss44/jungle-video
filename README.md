@@ -4,7 +4,7 @@ _Your Plex library, back on tape._
 
 [Enter Aisle 95](https://aisle95.netlify.app/) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml)
 
-Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. The demo has 12 fictional movies with original cover artwork.
+Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. Before signing in, the hosted store stocks current trending and coming-soon releases (falling back cleanly to 12 fictional offline movies with original cover artwork in portable or offline builds).
 
 ![The New Releases display between the Action and Comedy shelves](docs/store.png)
 
@@ -42,7 +42,7 @@ Remote playback requests a [temporary token from the selected server](https://de
 
 During sign-in, the tab temporarily stores the PIN ID, client identifier, expiry and remember-me choice for the redirect. A device identifier and demo favorites can persist locally.
 
-**Remember me on this device** saves your Plex account token, selected server ID, catalog metadata and My List in this site’s local storage. Scripts running on this origin can read them. Leave this option unchecked on shared devices. On reload, Aisle 95 checks access with Plex and reconnects to the server before using a matching catalog up to 15 minutes old. It fetches server credentials and artwork afresh. If space is limited, the app tries saving without synopses, then falls back to reloading titles from Plex.
+**Remember me on this device** saves your Plex account token (with a selectable 7-day or 24-hour expiry), selected server ID, catalog metadata and per-account My List in this site’s local storage. Scripts running on this origin can read them. Leave this option unchecked on shared devices. On reload, Aisle 95 checks expiry and access with Plex and reconnects to the server before using a matching catalog up to 15 minutes old. It fetches server credentials and artwork afresh. If space is limited, the app tries saving without synopses, then falls back to reloading titles from Plex. You can switch Plex Home profiles (with PIN protection when required), customize the entrance neon sign and per-library visibility, browse **Most Popular** (matched locally via Plex external GUIDs), **Continue Watching**, **Recently Added**, **Collections** and **Staff Picks**, or clear all saved browser data at any time.
 
 **Sign out of Aisle 95** clears the remembered Plex data for this site. Without Remember me, reloading also ends the session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
 

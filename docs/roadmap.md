@@ -30,13 +30,13 @@ The [Phase 3 tracker](https://github.com/ss44/aisle-95/issues/3) covers connecte
 
 ## Phase 4 — Accounts, privacy and discovery
 
-Help different people find something to watch and control what is remembered.
+Help different people find something to watch and control what is remembered. See the [Phase 4 privacy and discovery notes](phase-4-privacy-discovery.md).
 
-- [ ] Evaluate short-lived Plex sessions, explicit remember-device consent, device revocation, expiry and recovery. Keep transient sessions as the default.
-- [ ] Support Plex Home user switching with profile restrictions and PIN challenges. Prevent data and cache crossover on shared devices.
-- [ ] Add sorting, watched status, filters, recently added, continue watching, collections and personalized staff picks.
-- [ ] Offer opt-in saved lists across visits, with clear per-account separation, removal and deletion controls. Evaluate Plex watchlist synchronization separately.
-- [ ] Add custom server branding, including a sign over the entrance, and settings for individual libraries.
+- [x] Evaluate short-lived Plex sessions, explicit remember-device consent, device revocation, expiry and recovery. Keep transient sessions as the default.
+- [x] Support Plex Home user switching with profile restrictions and PIN challenges. Prevent data and cache crossover on shared devices.
+- [x] Add sorting, watched status, filters, recently added, continue watching, collections and personalized staff picks.
+- [x] Offer opt-in saved lists across visits, with clear per-account separation, removal and deletion controls. Evaluate Plex watchlist synchronization separately.
+- [x] Add custom server branding, including a sign over the entrance, and settings for individual libraries.
 
 **Acceptance** Switching accounts and restricted profiles never exposes the previous visitor’s artwork, lists or metadata. Clearing saved preferences is easy to verify.
 

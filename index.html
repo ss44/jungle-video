@@ -77,21 +77,71 @@
       <label id="rememberChoice" hidden>
         <input type="checkbox" id="remember" />
         <span
-          >Remember me on this device<small
-            >Save my Plex access token, catalog and list in this browser. Only use on a trusted
-            device.</small
+          >Remember me on this device
+          <select id="sessionDuration" aria-label="Session duration">
+            <option value="7d">7 days</option>
+            <option value="24h">24 hours</option>
+          </select>
+          <small
+            >Save my Plex access token, catalog and list in this browser until expiry. Only use on a
+            trusted device.</small
           ></span
         >
       </label>
       <a id="authorize" target="_blank" rel="noopener noreferrer" hidden>Continue to Plex ↗</a>
+      <form id="pinForm" hidden>
+        <label for="pinInput">4-digit profile PIN</label>
+        <div class="pin-row">
+          <input
+            id="pinInput"
+            type="password"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="4"
+            placeholder="••••"
+          />
+          <button type="submit" id="pinSubmit">Switch</button>
+          <button type="button" id="pinCancel">Cancel</button>
+        </div>
+      </form>
       <div id="options"></div>
-      <button id="signOut" hidden>Sign out of Aisle 95</button>
+      <section id="serverSettings" hidden aria-label="Server branding and library settings">
+        <h2>Store sign &amp; libraries</h2>
+        <div class="branding-row">
+          <input
+            id="customSign"
+            type="text"
+            maxlength="60"
+            aria-label="Custom entrance sign"
+            placeholder="Custom entrance sign"
+          />
+          <button type="button" id="saveBranding">Save</button>
+        </div>
+        <div id="libraryToggles"></div>
+        <label class="opt-in-row">
+          <input type="checkbox" id="optInSaveList" />
+          <span>Save My List across visits on this device</span>
+        </label>
+      </section>
+      <div class="account-footer">
+        <a
+          id="manageDevices"
+          href="https://app.plex.tv/desktop/#!/settings/devices/pms"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+          >Manage authorized devices on Plex ↗</a
+        >
+        <button type="button" id="clearSavedData" hidden>Clear saved browser data</button>
+        <button id="signOut" hidden>Sign out of Aisle 95</button>
+      </div>
     </dialog>
     <dialog id="library" aria-labelledby="libraryTitle">
       <div class="top">
         <h1 id="libraryTitle">Search tapes</h1>
         <button class="close" aria-label="Close library"><i data-lucide="x"></i></button>
       </div>
+      <div id="libraryTabs" role="tablist" aria-label="Browse views" hidden></div>
       <label id="field"
         ><i data-lucide="search"></i
         ><input
@@ -100,12 +150,39 @@
           placeholder="Search by title or genre"
           aria-label="Search by title or genre"
       /></label>
+      <div id="libraryFilters" hidden>
+        <select id="sortBy" aria-label="Sort titles">
+          <option value="title-asc">Title (A–Z)</option>
+          <option value="title-desc">Title (Z–A)</option>
+          <option value="year-desc">Year (newest)</option>
+          <option value="recent">Recently added</option>
+          <option value="rating">Highest rated</option>
+        </select>
+        <select id="filterType" aria-label="Media type">
+          <option value="all">All types</option>
+          <option value="movie">Movies</option>
+          <option value="show">TV Shows</option>
+        </select>
+        <select id="filterWatched" aria-label="Watched status">
+          <option value="all">All status</option>
+          <option value="unwatched">Unwatched</option>
+          <option value="in-progress">In progress</option>
+          <option value="watched">Watched</option>
+        </select>
+        <select id="filterGenre" aria-label="Filter by genre"></select>
+        <select id="filterSection" aria-label="Filter by library" hidden></select>
+        <select id="filterCollection" aria-label="Filter by collection" hidden></select>
+      </div>
       <div id="catalogTools" hidden>
         <select id="directory" aria-label="Aisle directory"></select>
         <span id="catalogStatus" role="status"></span>
         <button id="refresh">Refresh libraries</button>
       </div>
-      <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
+      <div class="list-meta-row">
+        <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
+        <button type="button" id="clearList" hidden>Clear My List</button>
+      </div>
+      <p id="discoveryBanner" role="status" hidden></p>
       <div id="gridPages" class="pages" hidden>
         <button id="gridPrev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
         <span></span
@@ -133,6 +210,7 @@
         </div>
         <div class="tape-info">
           <h1></h1>
+          <div id="tapeBadge" hidden></div>
           <div class="meta"></div>
           <div class="actions">
             <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button

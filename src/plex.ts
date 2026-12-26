@@ -1,8 +1,11 @@
 import ipaddr from 'ipaddr.js'
 import type { Movie } from './catalog'
+import { normalizeGuid } from './discovery'
 
 const product = 'Aisle 95'
 const pins = 'https://plex.tv/api/v2/pins'
+const userEndpoint = 'https://plex.tv/api/v2/user'
+const homeUsersEndpoint = 'https://plex.tv/api/v2/home/users'
 const resources = 'https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=1'
 function deviceId() {
   const key = 'aisle95:device'
@@ -25,6 +28,16 @@ export class PlexError extends Error {
     super(message)
   }
 }
+export type AccountUser = {
+  id: string
+  uuid: string
+  title: string
+  username?: string
+  restricted: boolean
+  admin: boolean
+  protected: boolean
+}
+export type HomeUser = AccountUser & { guest?: boolean; thumb?: string }
 export type Server = {
   name: string
   clientIdentifier: string
@@ -50,7 +63,19 @@ export type Episode = Video & {
   summary: string
   lastViewed: number
 }
-export type PlexMovie = Movie & Video & { type: Section['type']; thumb?: string; edition?: string }
+export type PlexMovie = Movie &
+  Video & {
+    type: Section['type']
+    thumb?: string
+    edition?: string
+    addedAt?: number
+    lastViewedAt?: number
+    ratingScore?: number
+    guids?: string[]
+    collections?: string[]
+    sectionKey?: string
+    sectionTitle?: string
+  }
 type Container = { Directory?: Section[]; Metadata?: Metadata[]; totalSize?: number; offset?: number }
 type Metadata = {
   editionTitle?: string
@@ -60,7 +85,10 @@ type Metadata = {
   summary?: string
   contentRating?: string
   thumb?: string
+  guid?: string
+  Guid?: { id?: string }[]
   Genre?: { tag: string }[]
+  Collection?: { tag: string }[]
   duration?: number
   childCount?: number
   parentIndex?: number
@@ -68,6 +96,9 @@ type Metadata = {
   viewCount?: number
   viewOffset?: number
   lastViewedAt?: number
+  addedAt?: number
+  audienceRating?: number
+  rating?: number
 }
 
 export async function request(
@@ -223,6 +254,90 @@ export async function beginLogin(signal: AbortSignal) {
       throw new PlexError('This sign-in expired. Please start again.')
     },
   }
+}
+
+function parseUser(raw: unknown): AccountUser | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const u = raw as Record<string, unknown>
+  const id = u.id != null ? String(u.id) : ''
+  const uuid = typeof u.uuid === 'string' && u.uuid ? u.uuid : id
+  if (!uuid) return undefined
+  const title =
+    (typeof u.title === 'string' && u.title.trim()) ||
+    (typeof u.friendlyName === 'string' && u.friendlyName.trim()) ||
+    (typeof u.username === 'string' && u.username.trim()) ||
+    'Plex User'
+  return {
+    id: id || uuid,
+    uuid,
+    title,
+    username: typeof u.username === 'string' ? u.username : undefined,
+    restricted: Boolean(u.restricted),
+    admin: u.admin !== false && !u.restricted,
+    protected: Boolean(u.protected || u.hasPassword),
+  }
+}
+
+export async function fetchUser(token: string, signal: AbortSignal): Promise<AccountUser | undefined> {
+  try {
+    const res = await request(userEndpoint, signal, token, { timeout: 8000 })
+    return parseUser(await res.json().catch(() => null))
+  } catch (err) {
+    signal.throwIfAborted()
+    if (err instanceof PlexError && (err.status === 401 || err.status === 403)) throw err
+    return undefined
+  }
+}
+
+export async function fetchHomeUsers(token: string, signal: AbortSignal): Promise<HomeUser[]> {
+  try {
+    const res = await request(homeUsersEndpoint, signal, token, { timeout: 8000 })
+    const data = await res.json().catch(() => null)
+    const rows = Array.isArray(data?.users) ? data.users : Array.isArray(data) ? data : []
+    return rows
+      .map((row: unknown) => {
+        const parsed = parseUser(row)
+        if (!parsed) return undefined
+        const r = row as Record<string, unknown>
+        return {
+          ...parsed,
+          admin: Boolean(r.admin),
+          guest: Boolean(r.guest),
+          protected: Boolean(r.protected),
+          thumb: typeof r.thumb === 'string' ? r.thumb : undefined,
+        } satisfies HomeUser
+      })
+      .filter((u: HomeUser | undefined): u is HomeUser => !!u)
+  } catch {
+    signal.throwIfAborted()
+    return []
+  }
+}
+
+export async function switchHomeUser(
+  token: string,
+  uuid: string,
+  pin: string | undefined,
+  signal: AbortSignal,
+): Promise<{ token: string; user: AccountUser }> {
+  const cleanPin = pin?.trim()
+  const params = cleanPin ? '?' + new URLSearchParams({ pin: cleanPin }) : ''
+  const url = `${homeUsersEndpoint}/${encodeURIComponent(uuid)}/switch${params}`
+  let res: Response
+  try {
+    res = await request(url, signal, token, { method: 'POST', timeout: 12000 })
+  } catch (err) {
+    signal.throwIfAborted()
+    if (err instanceof PlexError && (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 422))
+      throw new PlexError('Incorrect PIN or profile switch denied. Please try again.', err.status)
+    throw err
+  }
+  const data = await res.json().catch(() => null)
+  const authToken = typeof data?.authToken === 'string' ? data.authToken : ''
+  const user = parseUser(data)
+  if (!authToken || !user)
+    throw new PlexError('Plex didn’t complete the profile switch. Please try again.')
+  return { token: authToken, user }
 }
 
 export async function discover(token: string, signal: AbortSignal): Promise<Server[]> {
@@ -471,8 +586,30 @@ function video(m: Metadata, connection: Connection): Video {
     url: webLink(connection.server.clientIdentifier, key),
   }
 }
+function extractGuids(m: Metadata): string[] | undefined {
+  const set = new Set<string>()
+  if (Array.isArray(m.Guid)) {
+    for (const entry of m.Guid) {
+      const normalized = typeof entry?.id === 'string' ? normalizeGuid(entry.id) : undefined
+      if (normalized) set.add(normalized)
+    }
+  }
+  if (typeof m.guid === 'string') {
+    const legacy = normalizeGuid(m.guid)
+    if (legacy) set.add(legacy)
+  }
+  return set.size ? [...set] : undefined
+}
+
 function movie(m: Metadata, index: number, connection: Connection, section: Section): PlexMovie {
   const seasons = m.childCount
+  const addedAt = Number(m.addedAt) || undefined
+  const lastViewedAt = Number(m.lastViewedAt) || undefined
+  const rawRating = Number(m.audienceRating ?? m.rating)
+  const ratingScore = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : undefined
+  const collections = Array.isArray(m.Collection)
+    ? m.Collection.map((c) => c.tag).filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : undefined
   return {
     ...video(m, connection),
     type: section.type,
@@ -494,6 +631,13 @@ function movie(m: Metadata, index: number, connection: Connection, section: Sect
     summary: m.summary || 'No synopsis available.',
     thumb: m.thumb,
     edition: m.editionTitle,
+    addedAt,
+    lastViewedAt,
+    ratingScore,
+    guids: extractGuids(m),
+    collections: collections?.length ? collections : undefined,
+    sectionKey: section.key,
+    sectionTitle: section.title,
   }
 }
 
@@ -544,7 +688,7 @@ async function* pages(connection: Connection, path: string, signal: AbortSignal)
   }
 }
 export async function* readLibrary(connection: Connection, section: Section, signal: AbortSignal) {
-  const path = '/library/sections/' + section.key + '/all?sort=titleSort%3Aasc'
+  const path = '/library/sections/' + section.key + '/all?sort=titleSort%3Aasc&includeGuids=1'
   for await (const { batch, total } of pages(connection, path, signal)) {
     yield { items: batch.map((row) => movie(row, -1, connection, section)), total }
   }

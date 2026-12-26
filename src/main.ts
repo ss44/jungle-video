@@ -23,7 +23,8 @@ import {
 import * as T from 'three'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
-import { demo } from './collection'
+import { demo, discoveryCollection, type Collection } from './collection'
+import { loadDiscoverySnapshot } from './discovery'
 import { fixtures, spacing } from './floor'
 import { createStore } from './store'
 import { setupLibrary } from './library'
@@ -73,23 +74,49 @@ async function start() {
     ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
   )
   const covers = await loadCovers()
-  let collection = demo(covers)
+  let collection: Collection = demo(covers)
+  let signedIn = false
   const context = canvas.getContext('webgl2', {
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
   })
   const library = setupLibrary(collection, context ? jump : undefined)
-  let store: ReturnType<typeof createStore>
+  let store: ReturnType<typeof createStore> | undefined
   let aisle = 0
   let schedule = () => {}
   function redraw() {
     dirty = true
     schedule()
   }
+  function swapPreLogin(next: Collection) {
+    if (signedIn) {
+      next.dispose()
+      return
+    }
+    store?.dispose()
+    collection.dispose()
+    collection = next
+    library.setCollection(next)
+    if (context) {
+      scale = 1
+      resize()
+      store = createStore(collection, redraw)
+      reset()
+    }
+  }
+  function loadPreLoginDiscovery() {
+    if (location.hash === '#plex-return') return
+    void loadDiscoverySnapshot().then((snapshot) => {
+      if (!snapshot || signedIn) return
+      if (!snapshot.trending.length && !snapshot.comingSoon.length) return
+      swapPreLogin(discoveryCollection(snapshot))
+    })
+  }
   function setupPlex() {
     setupAccount(
       (next) => {
+        signedIn = true
         store?.dispose()
         collection.dispose()
         collection = next
@@ -104,7 +131,7 @@ async function start() {
       },
       (changed) => {
         library.update(changed)
-        if (!context) return
+        if (!context || !store) return
         if (hover && changed.has(hover.userData.id)) highlight()
         const floor = collection.floor
         if (floor && (aisle >= floor.count || !floor.contents(aisle).length)) jump(floor.firstOccupied())
@@ -113,10 +140,14 @@ async function start() {
           if (dirty) store.move(camera.position, 0, 0)
         }
       },
+      (sign) => {
+        store?.setSign(sign)
+      },
     )
   }
   if (!context) {
     setupPlex()
+    loadPreLoginDiscovery()
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
     el('#account').addEventListener('close', () => {
@@ -151,6 +182,7 @@ async function start() {
     redraw()
   }
   function sync(walking = false) {
+    if (!store) return
     const index = store.sync(camera.position.x)
     if (walking && aisle === index) return
     aisle = index
@@ -166,7 +198,7 @@ async function start() {
     aisle = T.MathUtils.clamp(index, 0, count - 1)
     reset()
     if (id === undefined || !collection.floor) return
-    const tape = store.find(id)
+    const tape = store?.find(id)
     if (!tape) return
     const { shelf } = collection.floor.locate(id)
     const fixture = fixtures[shelf]
@@ -175,7 +207,7 @@ async function start() {
     yaw = fixture.angle
     const distance = 1.55
     camera.position.set(target.x + distance * Math.sin(yaw), 1.55, target.z + distance * Math.cos(yaw))
-    store.move(camera.position, 0, 0)
+    store?.move(camera.position, 0, 0)
     pitch = Math.atan2(target.y - camera.position.y, distance)
     highlight(tape, innerWidth / 2, innerHeight / 2)
     canvas.focus()
@@ -216,13 +248,13 @@ async function start() {
   }
   function pick(x: number, y: number) {
     updateCamera()
-    return store.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
+    return store?.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
   }
   function highlight(tape?: T.Mesh, x = 0, y = 0) {
     const changed = tape !== hover
     if (changed) {
       hover = tape
-      store.highlightTape(tape)
+      store?.highlightTape(tape)
       redraw()
     }
     hint.hidden = !tape
@@ -385,7 +417,7 @@ async function start() {
   })
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false
-    store.dispose()
+    store?.dispose()
     store = createStore(collection, redraw)
     sync()
     redraw()
@@ -410,7 +442,7 @@ async function start() {
       yaw += turn * 1.9 * dt
       pitch += tilt * 1.4 * dt
       const distance = (dt * 2.15) / Math.max(1, Math.hypot(dx, dz))
-      store.move(
+      store?.move(
         camera.position,
         (dx * Math.cos(yaw) + dz * Math.sin(yaw)) * distance,
         (dz * Math.cos(yaw) - dx * Math.sin(yaw)) * distance,
@@ -436,11 +468,11 @@ async function start() {
       }
     }
     if (!document.hidden && !library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
-      store.animate(Math.max(0, Math.min(0.12, (t - lastShopperFrame) / 1000)), camera.position, true)
+      store?.animate(Math.max(0, Math.min(0.12, (t - lastShopperFrame) / 1000)), camera.position, true)
       lastShopperFrame = t
       dirty = true
     }
-    if (dirty) {
+    if (dirty && store) {
       store.animate(0, camera.position, showPeople)
       updateCamera()
       renderer.render(store.scene, camera)
@@ -452,6 +484,7 @@ async function start() {
   frame(performance.now())
   // Start network timeouts after WebGL has finished compiling the initial scene.
   setupPlex()
+  loadPreLoginDiscovery()
   el('#loading').hidden = true
 }
 start().catch((error) => {

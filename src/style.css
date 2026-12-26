@@ -1134,3 +1134,165 @@ h1 {
   opacity: 0.5;
   cursor: wait;
 }
+#sessionDuration {
+  margin-left: 8px;
+  background: #192745;
+  color: #fff;
+  border: var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font: 600 13px Barlow;
+}
+#pinForm {
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.pin-row,
+.branding-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#pinInput,
+#customSign {
+  flex: 1;
+  min-width: 0;
+  background: #060c1b;
+  border: var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #fff;
+}
+#pinSubmit,
+#saveBranding {
+  background: var(--gold);
+  color: #10192d;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 700;
+}
+#pinCancel {
+  background: #192745;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+#serverSettings {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #ffffff26;
+  display: grid;
+  gap: 10px;
+}
+#serverSettings h2 {
+  margin: 0;
+  font: 600 15px Barlow;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+#libraryToggles {
+  display: grid;
+  gap: 6px;
+}
+.library-toggle,
+.opt-in-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #dce4f5;
+  cursor: pointer;
+}
+.library-toggle input,
+.opt-in-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--gold);
+}
+.account-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 12px;
+}
+#manageDevices {
+  color: #9ec0ff;
+  font-size: 14px;
+  text-decoration: none;
+  padding: 4px 0;
+}
+#manageDevices:hover {
+  text-decoration: underline;
+}
+#clearSavedData {
+  color: #ffb8b8;
+  font-size: 14px;
+  padding: 6px 0;
+}
+#libraryTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+#libraryTabs button {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #192745;
+  border: var(--line);
+  font-size: 14px;
+  color: #d6e0f5;
+}
+#libraryTabs button.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #10192d;
+}
+#libraryFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+#libraryFilters select {
+  background: #192745;
+  color: #fff;
+  border: var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: 600 14px Barlow;
+  max-width: 100%;
+}
+.list-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#clearList {
+  color: #ffb8b8;
+  font-size: 14px;
+  padding: 6px 0;
+}
+#discoveryBanner {
+  margin: 10px 0 0;
+  color: #c3cfe4;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#tapeBadge {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 0 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #1e315c;
+  border: 1px solid #ffcb4066;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}

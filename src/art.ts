@@ -160,20 +160,24 @@ export function marquee(label: string, large: boolean, scale = 1) {
     c.fillText(label, 0, 5, w - 120)
   })
 }
-export function neon(text?: string) {
+export function drawNeon(c: Context, text?: string) {
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height)
   const label = text?.trim() ? text : 'Be Kind, Rewind'
-  return paint(1536, 300, (c) => {
-    c.font = '184px Yellowtail'
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.shadowColor = '#ff0066'
-    c.fillStyle = '#ff3a86'
-    for (const b of [72, 46, 24, 12, 6, 1]) {
-      c.shadowBlur = b
-      if (b < 10) c.fillStyle = '#fff2ec'
-      c.fillText(label, 768, 151, 1420)
-    }
-  })
+  c.save()
+  c.font = '184px Yellowtail'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.shadowColor = '#ff0066'
+  c.fillStyle = '#ff3a86'
+  for (const b of [72, 46, 24, 12, 6, 1]) {
+    c.shadowBlur = b
+    if (b < 10) c.fillStyle = '#fff2ec'
+    c.fillText(label, 768, 151, 1420)
+  }
+  c.restore()
+}
+export function neon(text?: string) {
+  return paint(1536, 300, (c) => drawNeon(c, text))
 }
 export async function loadCovers() {
   const atlases = await Promise.all(

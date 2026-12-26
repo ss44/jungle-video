@@ -311,15 +311,9 @@ function buildAisle(
         if (i === 2 && Math.abs(j) < 3) continue
         const x = j * 1.5
         box(wall, x, 1.48, 0.09, 1.28, 1.88, 0.1, ink)
-        plane(
-          wall,
-          x,
-          1.48,
-          0.141,
-          1.19,
-          1.785,
-          collection.tape((j + 4 + i * 5) % collection.order.length).cover,
-        )
+        const posterId =
+          collection.order[(j + 4 + i * 5) % Math.max(1, collection.order.length)] ?? 0
+        plane(wall, x, 1.48, 0.141, 1.19, 1.785, collection.tape(posterId).cover)
         wash(wall, x, 1.46, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
       }
     }
@@ -331,12 +325,15 @@ function buildAisle(
       box(soffit, 0, 3.018 - i * 0.094, 0.105, 14.4, 0.076, 0.05, ['#ffb52d', '#ef722d', '#dc352a'][i]!)
     wash(soffit, 0, 3.52, 0.12, 6.5, 1.14, '#fb1267', 0.42, soft, true)
     wash(soffit, 0, 3.52, 0.14, 4.2, 0.81, 'white', 1, neon)
+    const centerIds = collection.discovery
+      ? collection.order.slice(0, 12)
+      : featured
     const rack = group(0, 0, -0.38)
     shelf(rack, 3.16, 1.84, 0.74)
     for (let row = 0; row < 2; row++) {
       const y = 1.065 - 0.751 * row
       plank(rack, y, 3.08, 0.76)
-      featured
+      centerIds
         .slice(row * 6, row * 6 + 6)
         .forEach((id, i) => tape(rack, id, (i - 2.5) * 0.492, y + 0.003, 0.325))
     }
@@ -349,12 +346,29 @@ function buildAisle(
     wash(rack, 0, 1.718, 0.351, 3.02, 0.16, '#000011', 0.48, shade)
     // The reverse of the island is stocked spine-out.
     const reverse = group(0, 0, -0.38, pi)
+    const spinePool = collection.order.length ? collection.order : featured
     for (const y of [0.314, 1.065]) {
       plank(reverse, y, 3.08, 0.76)
       for (let i = 0; i < 23; i++)
-        tape(reverse, (i + (y < 1 ? 3 : 0)) % 12, (i - 11) * 0.128, y, 0.358, true, 0.9)
+        tape(
+          reverse,
+          spinePool[(i + (y < 1 ? 3 : 0)) % spinePool.length]!,
+          (i - 11) * 0.128,
+          y,
+          0.358,
+          true,
+          0.9,
+        )
     }
-    plane(reverse, 0, 1.983, 0.418, 3.2, 0.327, art.marquee('STAFF PICKS', true))
+    plane(
+      reverse,
+      0,
+      1.983,
+      0.418,
+      3.2,
+      0.327,
+      art.marquee(collection.discovery ? 'TRENDING PICKS' : 'STAFF PICKS', true),
+    )
     function section(
       x: number,
       z: number,
@@ -363,6 +377,7 @@ function buildAisle(
       ids: number[],
       hangingSign = false,
     ) {
+      const pool = ids.length ? ids : spinePool
       const g = group(x, 0, z, a)
       shelf(g, 4.34, 2.15, 0.91)
       for (let j = 0; j < 3; j++) {
@@ -373,7 +388,7 @@ function buildAisle(
           const spine = j === 0 || (j === 1 && (k < 6 || k >= 13))
           const step = spine ? 0.116 : 0.37
           if (pos + step > 2.1) break
-          tape(g, ids[(k + j) % ids.length]!, pos + step / 2, y, 0.42, spine, 0.786)
+          tape(g, pool[(k + j) % pool.length]!, pos + step / 2, y, 0.42, spine, 0.786)
           pos += step
         }
       }
@@ -385,26 +400,53 @@ function buildAisle(
         header(sign, label, 1.55, 0.365, 2.712, 0.094)
       } else header(g, label, 4.43, 0.36, 2.279, 0.98)
     }
-    for (const side of [-1, 1]) {
-      const a = -side * 1.51
-      section(
-        side * 4.1,
-        -1.26,
-        a,
-        side < 0 ? 'ACTION' : 'COMEDY',
-        side < 0 ? [6, 9, 0, 1] : [10, 3, 5],
-        true,
-      )
-      section(
-        side * 4.3,
-        4.05,
-        -side * 1.57,
-        side < 0 ? 'SCI-FI' : 'HORROR',
-        side < 0 ? [2, 11, 9] : [4, 8, 1],
-      )
+    if (collection.discovery) {
+      const comingSoonIds = collection.order.filter((id) => {
+        const item = collection.items[id]
+        return item && 'category' in item && item.category === 'coming-soon'
+      })
+      const trendingIds = collection.order.filter((id) => {
+        const item = collection.items[id]
+        return item && 'category' in item && item.category === 'trending'
+      })
+      const showIds = trendingIds.filter((id) => {
+        const item = collection.items[id]
+        return item && 'mediaType' in item && item.mediaType === 'show'
+      })
+      const movieIds = trendingIds.filter((id) => {
+        const item = collection.items[id]
+        return item && 'mediaType' in item && item.mediaType === 'movie'
+      })
+      const byGenre = (pattern: RegExp) =>
+        collection.order.filter((id) => pattern.test(collection.items[id]?.genre ?? ''))
+      section(-4.1, -1.26, 1.51, 'COMING SOON', comingSoonIds, true)
+      section(4.1, -1.26, -1.51, 'TRENDING TV', showIds, true)
+      section(-4.3, 4.05, 1.57, 'SCI-FI & HORROR', byGenre(/sci-fi|horror|thriller/i))
+      section(4.3, 4.05, -1.57, 'TRENDING MOVIES', movieIds)
+      section(-2.7, -5.9, 0, 'ADVENTURE', byGenre(/adventure|action|fantasy/i))
+      section(2.7, -5.9, 0, 'DRAMA & COMEDY', byGenre(/drama|comedy|family/i))
+    } else {
+      for (const side of [-1, 1]) {
+        const a = -side * 1.51
+        section(
+          side * 4.1,
+          -1.26,
+          a,
+          side < 0 ? 'ACTION' : 'COMEDY',
+          side < 0 ? [6, 9, 0, 1] : [10, 3, 5],
+          true,
+        )
+        section(
+          side * 4.3,
+          4.05,
+          -side * 1.57,
+          side < 0 ? 'SCI-FI' : 'HORROR',
+          side < 0 ? [2, 11, 9] : [4, 8, 1],
+        )
+      }
+      section(-2.7, -5.9, 0, 'ADVENTURE', [1, 5, 11, 6])
+      section(2.7, -5.9, 0, 'DRAMA', [7, 0, 3])
     }
-    section(-2.7, -5.9, 0, 'ADVENTURE', [1, 5, 11, 6])
-    section(2.7, -5.9, 0, 'DRAMA', [7, 0, 3])
     const desk = group(0, 0, 6.26, pi)
     obstacle(desk, 5, 1.3)
     box(desk, 0, 0.55, 0, 5, 1.1, 1.2, blue)
@@ -442,7 +484,7 @@ export function createStore(collection: Collection, redraw: () => void) {
   const { floor } = collection
   scene.background = new T.Color('#28366b')
   scene.fog = new T.FogExp2('#283052', floor ? 0.105 : 0.042)
-  const shared = surfaces(collection.server)
+  const shared = surfaces(collection.branding?.sign || collection.server)
   const retained = new WeakSet<T.Texture>(Object.values(shared))
   const parts = new Map<
     number,
@@ -552,6 +594,13 @@ export function createStore(collection: Collection, redraw: () => void) {
     }
   }
 
+  function setSign(text?: string) {
+    const canvas = shared.neon.image as HTMLCanvasElement
+    art.drawNeon(canvas.getContext('2d')!, text)
+    shared.neon.needsUpdate = true
+    redraw()
+  }
+
   function dispose() {
     for (const index of parts.keys()) unload(index)
     disposeGroup(scene, retained)
@@ -563,6 +612,7 @@ export function createStore(collection: Collection, redraw: () => void) {
     highlightTape,
     move,
     dispose,
+    setSign,
     animate: shoppers(scene),
     sync,
     find: (id: number) => targets.find((t) => t.userData.id === id),

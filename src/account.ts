@@ -7,7 +7,12 @@ import {
   discover,
   connect,
   fetchSections,
+  fetchUser,
+  fetchHomeUsers,
+  switchHomeUser,
   readLibrary,
+  type AccountUser,
+  type HomeUser,
   type PlexMovie,
   PlexError,
   type Server,
@@ -15,18 +20,26 @@ import {
 } from './plex'
 import { plexCollection } from './collection'
 import {
+  DEFAULT_SESSION_TTL_MS,
+  SHORT_SESSION_TTL_MS,
   cacheCatalog,
   cachedCatalog,
   favorites,
   saveFavorites,
+  clearFavorites,
+  loadServerPrefs,
+  saveServerPrefs,
   forget,
+  forgetCatalogCache,
   remember,
   remembered,
+  wasSessionExpired,
 } from './remember'
 
 export function setupAccount(
   enter: (collection: ReturnType<typeof plexCollection>) => void,
   update: (changed: Set<number>) => void,
+  onBrandingChange?: (sign?: string) => void,
 ) {
   const panel = el<HTMLDialogElement>('#account')
   const status = el('#accountStatus')
@@ -35,31 +48,64 @@ export function setupAccount(
   const link = el<HTMLAnchorElement>('#authorize')
   const signOut = el('#signOut')
   const persist = el<HTMLInputElement>('#remember')
+  const durationSelect = el<HTMLSelectElement>('#sessionDuration')
+  const pinForm = el<HTMLFormElement>('#pinForm')
+  const pinInput = el<HTMLInputElement>('#pinInput')
+  const pinCancel = el<HTMLButtonElement>('#pinCancel')
+  const serverSettings = el('#serverSettings')
+  const customSignInput = el<HTMLInputElement>('#customSign')
+  const saveBrandingBtn = el<HTMLButtonElement>('#saveBranding')
+  const libraryToggles = el('#libraryToggles')
+  const optInSaveList = el<HTMLInputElement>('#optInSaveList')
+  const clearSavedDataBtn = el<HTMLButtonElement>('#clearSavedData')
+  const manageDevicesLink = el<HTMLAnchorElement>('#manageDevices')
   const notice = el('#notice')
   const noticeText = el('#noticeText')
   const dismissNotice = el('#dismissNotice')
   const pendingChoice = 'aisle95:remember-login'
+  const pendingDuration = 'aisle95:remember-duration'
+
   let token = '',
     savedServer: string | undefined,
     keep = false,
+    sessionTtlMs = DEFAULT_SESSION_TTL_MS,
     connected = false
+  let activeUser: AccountUser | undefined
+  let activeConnection: Connection | undefined
+  let activeCollection: ReturnType<typeof plexCollection> | undefined
   let operation = new AbortController()
   let importing: AbortController | undefined
   const locations = new Map<string, Map<string, number>>()
+  const lists = new Map<string, Set<string>>()
+  const memoryPrefs = new Map<string, { sign?: string; disabledSections?: string[]; saveList?: boolean }>()
   const refresh = el<HTMLButtonElement>('#refresh')
   const stock = el('#stockStatus')
+
+  function scopeKey(serverId: string) {
+    return `${activeUser?.uuid ?? ''}:${serverId}`
+  }
+
   function report(message: string, busy: boolean, incomplete = false) {
     refresh.disabled = busy
     el('#catalogStatus').textContent = stock.textContent = message
     stock.setAttribute('aria-busy', String(busy))
     stock.hidden = !busy && !incomplete
   }
-  const lists = new Map<string, Set<string>>()
+
   function clearPendingChoice() {
     try {
       sessionStorage.removeItem(pendingChoice)
+      sessionStorage.removeItem(pendingDuration)
     } catch {}
   }
+
+  function resetPinForm() {
+    pinInput.value = ''
+    pinForm.hidden = true
+    pinForm.onsubmit = null
+    pinCancel.onclick = null
+  }
+
   function action(text: string, run: () => void, description?: string) {
     const button = document.createElement('button')
     const name = document.createElement('strong')
@@ -73,16 +119,35 @@ export function setupAccount(
     button.onclick = run
     options.append(button)
   }
+
   function render(title: string, message: string) {
     el('#account h1').textContent = title
     status.textContent = message
     options.replaceChildren()
+    resetPinForm()
+    serverSettings.hidden = true
     link.hidden = progress.hidden = el('#rememberChoice').hidden = true
     link.onclick = null
     progress.removeAttribute('value')
     link.removeAttribute('href')
     signOut.hidden = !token
+    manageDevicesLink.hidden = !token
+    clearSavedDataBtn.hidden = !token && !hasStoredPlexData()
   }
+
+  function hasStoredPlexData() {
+    try {
+      return Object.keys(localStorage).some((k) => k.startsWith('aisle95:plex:'))
+    } catch {
+      return false
+    }
+  }
+
+  function warn(message: string) {
+    noticeText.textContent = message
+    notice.hidden = false
+  }
+
   async function run(
     title: string,
     message: string,
@@ -100,6 +165,19 @@ export function setupAccount(
       await task(signal)
     } catch (err) {
       if (signal.aborted || operation.signal !== signal) return
+      // Detect revoked or expired remembered token and offer clean recovery.
+      if (err instanceof PlexError && (err.status === 401 || err.status === 403) && keep && !connected) {
+        forget()
+        token = ''
+        keep = false
+        activeUser = undefined
+        render(
+          'Session expired or revoked',
+          'Your remembered Plex sign-in is no longer valid. Saved browser data was cleared. Sign in again to reconnect.',
+        )
+        action('Sign in with Plex', login)
+        return
+      }
       render(
         'Couldn’t connect',
         err instanceof PlexError
@@ -112,18 +190,17 @@ export function setupAccount(
       if (operation.signal === signal && !signal.aborted) progress.hidden = true
     }
   }
-  function approved(granted: string, save: boolean) {
+
+  function approved(granted: string, save: boolean, ttlMs = DEFAULT_SESSION_TTL_MS) {
     forget()
     clearPendingChoice()
     token = granted
-    keep = save && remember({ token })
+    sessionTtlMs = ttlMs
+    keep = save && remember({ token }, ttlMs)
     if (save && !keep) warn('Browser storage is unavailable. This sign-in will last for this tab only.')
     servers(true)
   }
-  function warn(message: string) {
-    noticeText.textContent = message
-    notice.hidden = false
-  }
+
   function login() {
     void run('Sign in with Plex', 'Getting a private sign-in link…', async (signal) => {
       const pin = await beginLogin(signal)
@@ -132,9 +209,12 @@ export function setupAccount(
       link.href = pin.url
       link.hidden = el('#rememberChoice').hidden = false
       link.target = pin.finish ? '_blank' : '_self'
+      const chosenTtl = () =>
+        durationSelect.value === '24h' ? SHORT_SESSION_TTL_MS : DEFAULT_SESSION_TTL_MS
       link.onclick = () => {
         try {
           sessionStorage.setItem(pendingChoice, String(persist.checked))
+          sessionStorage.setItem(pendingDuration, durationSelect.value)
         } catch {}
       }
       if (!pin.finish) {
@@ -145,13 +225,215 @@ export function setupAccount(
         'Tab storage is unavailable. Approve Aisle 95 on Plex, then return to this tab.'
       const granted = await pin.finish()
       signal.throwIfAborted()
-      approved(granted, persist.checked)
+      approved(granted, persist.checked, chosenTtl())
     })
   }
+
+  function updatePlexButtonLabel(serverName: string) {
+    const label = activeUser?.restricted
+      ? `${serverName || 'My Plex'} (${activeUser.title})`
+      : serverName || 'My Plex'
+    el('#plex span').textContent = label
+    el('#plex').title = 'Refresh libraries, settings, or switch Plex server/profile'
+  }
+
+  function showServerSettings() {
+    if (!activeConnection || !activeCollection) {
+      serverSettings.hidden = true
+      return
+    }
+    const conn = activeConnection
+    const coll = activeCollection
+    const serverId = conn.server.clientIdentifier
+    const accountId = activeUser?.uuid
+    const stored =
+      (keep ? loadServerPrefs(serverId, accountId) : undefined) ?? memoryPrefs.get(scopeKey(serverId)) ?? {}
+    customSignInput.value = stored.sign ?? coll.branding?.sign ?? ''
+    customSignInput.placeholder = conn.server.name || 'Be Kind, Rewind'
+    optInSaveList.checked = coll.saveList ?? keep
+
+    libraryToggles.replaceChildren()
+    const disabled = coll.branding?.disabledSections ?? new Set<string>()
+    for (const section of conn.sections) {
+      const label = document.createElement('label')
+      label.className = 'library-toggle'
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.value = section.key
+      box.checked = !disabled.has(section.key)
+      const span = document.createElement('span')
+      span.textContent = `${section.title} (${section.type === 'show' ? 'TV' : 'Movies'})`
+      label.append(box, span)
+      libraryToggles.append(label)
+    }
+
+    optInSaveList.onchange = () => {
+      coll.saveList = optInSaveList.checked
+      const currentPrefs = {
+        sign: customSignInput.value.trim() || undefined,
+        disabledSections: [...(coll.branding?.disabledSections ?? [])],
+        saveList: optInSaveList.checked,
+      }
+      memoryPrefs.set(scopeKey(serverId), currentPrefs)
+      if (optInSaveList.checked) {
+        saveFavorites(serverId, coll.saved, accountId)
+        if (keep) saveServerPrefs(serverId, currentPrefs, accountId)
+      } else {
+        clearFavorites(serverId, accountId)
+        if (keep) saveServerPrefs(serverId, currentPrefs, accountId)
+      }
+      update(new Set())
+    }
+
+    saveBrandingBtn.onclick = () => {
+      const sign = customSignInput.value.trim().slice(0, 60)
+      const boxes = [...libraryToggles.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+      const nextDisabled = new Set(boxes.filter((b) => !b.checked).map((b) => b.value))
+      if (nextDisabled.size === conn.sections.length && conn.sections.length > 0) {
+        status.textContent = 'Keep at least one library enabled.'
+        return
+      }
+      coll.branding = { sign: sign || undefined, disabledSections: nextDisabled }
+      const prefs = {
+        sign: sign || undefined,
+        disabledSections: [...nextDisabled],
+        saveList: optInSaveList.checked,
+      }
+      memoryPrefs.set(scopeKey(serverId), prefs)
+      if (keep) saveServerPrefs(serverId, prefs, accountId)
+      onBrandingChange?.(sign || conn.server.name)
+      update(new Set())
+      status.textContent = 'Saved server sign and library settings.'
+    }
+
+    serverSettings.hidden = false
+  }
+
+  function showProfileSwitcher(homeUsers: HomeUser[]) {
+    render(
+      'Switch Plex Home profile',
+      'Choose a profile. Switching clears previous metadata, artwork and cached lists so profiles stay isolated.',
+    )
+    for (const user of homeUsers) {
+      const badges = [
+        user.uuid === activeUser?.uuid ? 'Active' : '',
+        user.restricted ? 'Restricted' : user.admin ? 'Admin' : 'Member',
+        user.protected ? 'PIN required' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      action(
+        user.title,
+        () => {
+          if (user.protected) {
+            promptProfilePin(user, homeUsers)
+          } else {
+            void performProfileSwitch(user)
+          }
+        },
+        badges,
+      )
+    }
+    action('Back', () => servers())
+  }
+
+  function promptProfilePin(user: HomeUser, homeUsers: HomeUser[]) {
+    render(
+      `PIN for ${user.title}`,
+      'Enter the 4-digit Plex Home PIN. Your PIN is sent directly to Plex and is never stored.',
+    )
+    pinForm.hidden = false
+    pinInput.value = ''
+    pinInput.focus()
+    pinCancel.onclick = () => showProfileSwitcher(homeUsers)
+    pinForm.onsubmit = (e) => {
+      e.preventDefault()
+      const pin = pinInput.value.trim()
+      if (!/^\d{4}$/.test(pin)) {
+        status.textContent = 'Enter a 4-digit numeric PIN.'
+        pinInput.focus()
+        return
+      }
+      pinInput.value = ''
+      void performProfileSwitch(user, pin, () => promptProfilePin(user, homeUsers))
+    }
+  }
+
+  async function performProfileSwitch(user: HomeUser, pin?: string, onRetry?: () => void) {
+    await run(
+      `Switching to ${user.title}`,
+      'Clearing previous profile data and verifying access…',
+      async (signal) => {
+        const switched = await switchHomeUser(token, user.uuid, pin, signal)
+        signal.throwIfAborted()
+        // Isolate all in-memory and cached state so no artwork, lists, or
+        // metadata from the previous profile can ever cross over.
+        importing?.abort()
+        importing = undefined
+        locations.clear()
+        lists.clear()
+        memoryPrefs.clear()
+        forgetCatalogCache()
+        activeConnection = undefined
+        activeCollection = undefined
+        connected = false
+        token = switched.token
+        activeUser = switched.user
+        savedServer = undefined
+        // Never keep a remembered admin session when switching to a restricted profile.
+        if (keep) {
+          if (switched.user.restricted) {
+            forget()
+            keep = false
+            warn(`Switched to restricted profile ${switched.user.title}. Session persistence was paused for privacy.`)
+          } else {
+            remember(
+              {
+                token,
+                accountId: switched.user.uuid,
+                accountName: switched.user.title,
+                restricted: switched.user.restricted,
+              },
+              sessionTtlMs,
+            )
+          }
+        }
+        servers(true)
+      },
+      () => servers(),
+      onRetry ?? (() => void performProfileSwitch(user)),
+    )
+  }
+
   function servers(automatic = false) {
     void run('Choose a server', 'Finding your Plex servers…', async (signal) => {
-      const available = await discover(token, signal)
+      const [userInfo, available, homeUsers] = await Promise.all([
+        fetchUser(token, signal),
+        discover(token, signal),
+        fetchHomeUsers(token, signal),
+      ])
       signal.throwIfAborted()
+      if (userInfo) {
+        const previousAccountId = activeUser?.uuid
+        activeUser = userInfo
+        if (previousAccountId && previousAccountId !== userInfo.uuid) {
+          locations.clear()
+          lists.clear()
+          forgetCatalogCache()
+        }
+        if (keep) {
+          remember(
+            {
+              token,
+              server: savedServer,
+              accountId: userInfo.uuid,
+              accountName: userInfo.title,
+              restricted: userInfo.restricted,
+            },
+            sessionTtlMs,
+          )
+        }
+      }
       const previous = available.find((s) => s.clientIdentifier === savedServer)
       if (automatic && (previous || available.length === 1)) {
         const chosen = previous ?? available[0]
@@ -160,13 +442,26 @@ export function setupAccount(
           return
         }
       }
+      const profileNote = activeUser
+        ? `Signed in as ${activeUser.title}${activeUser.restricted ? ' (Restricted profile)' : ''}. `
+        : ''
       status.textContent = available.length
-        ? 'Select a server to load all movie and TV libraries.'
-        : 'No Plex servers found for this account. Check your shares or sign in with another account.'
+        ? profileNote + 'Select a server to load all movie and TV libraries.'
+        : profileNote +
+          'No Plex servers found for this account. Check your shares or sign in with another account.'
       for (const s of available) action(s.name, () => select(s), s.owned ? 'Owned' : 'Shared')
+      if (homeUsers.length > 1) {
+        action(
+          'Switch Plex Home profile',
+          () => showProfileSwitcher(homeUsers),
+          activeUser?.title ?? `${homeUsers.length} profiles`,
+        )
+      }
       action('Refresh servers', () => servers())
+      showServerSettings()
     })
   }
+
   function select(server: Server, local = false, restore = false) {
     void run(
       server.name,
@@ -196,14 +491,29 @@ export function setupAccount(
       () => servers(),
     )
   }
+
   async function load(connection: Connection, signal: AbortSignal, restore: boolean) {
     const { server } = connection
     if (!connection.sections.length)
       throw new PlexError('No movie or TV libraries are available on this server.')
     const key = server.clientIdentifier
-    if (!lists.has(key)) lists.set(key, keep ? favorites(key) : new Set())
-    if (!locations.has(key)) locations.set(key, new Map())
-    const next = plexCollection(connection, locations.get(key)!, lists.get(key)!, keep)
+    const scoped = scopeKey(key)
+    const accountId = activeUser?.uuid
+    const prefs = (keep ? loadServerPrefs(key, accountId) : undefined) ?? memoryPrefs.get(scoped) ?? {}
+    const shouldSaveList = prefs.saveList ?? keep
+    if (!lists.has(scoped)) lists.set(scoped, shouldSaveList ? favorites(key, accountId) : new Set())
+    if (!locations.has(scoped)) locations.set(scoped, new Map())
+    const branding = {
+      sign: prefs.sign,
+      disabledSections: prefs.disabledSections?.length ? new Set(prefs.disabledSections) : new Set<string>(),
+    }
+    const next = plexCollection(connection, locations.get(scoped)!, lists.get(scoped)!, keep, {
+      accountId,
+      accountName: activeUser?.title,
+      restricted: activeUser?.restricted,
+      branding,
+      saveList: shouldSaveList,
+    })
     let entered = false
     function apply(items: PlexMovie[]) {
       const changed = next.floor.stock(items)
@@ -215,12 +525,26 @@ export function setupAccount(
         operation = new AbortController()
         entered = true
         connected = true
-        if (keep && !remember({ token, server: key })) {
+        activeConnection = connection
+        activeCollection = next
+        savedServer = key
+        if (
+          keep &&
+          !remember(
+            {
+              token,
+              server: key,
+              accountId,
+              accountName: activeUser?.title,
+              restricted: activeUser?.restricted,
+            },
+            sessionTtlMs,
+          )
+        ) {
           next.remember = keep = false
           warn('Your browser couldn’t save this session. You can still browse this tab.')
         }
-        el('#plex span').textContent = server.name || 'My Plex'
-        el('#plex').title = 'Refresh libraries or change Plex server'
+        updatePlexButtonLabel(server.name)
         refresh.onclick = () => {
           importing?.abort()
           importing = new AbortController()
@@ -311,17 +635,19 @@ export function setupAccount(
         for (const saved of next.saved) if (!seen.has(saved)) next.saved.delete(saved)
         next.invalidate(removed)
         update(removed)
-        if (keep) {
-          saveFavorites(key, next.saved)
-          if (
-            !cached &&
-            !cacheCatalog(
-              connection,
-              next.order.map((id) => next.items[id]).filter((item): item is PlexMovie => !!item),
-            )
-          )
-            warn('Your catalog is too large to save. It will reload from Plex next time.')
+        if (next.saveList) {
+          saveFavorites(key, next.saved, accountId)
         }
+        if (
+          keep &&
+          !cached &&
+          !cacheCatalog(
+            connection,
+            next.order.map((id) => next.items[id]).filter((item): item is PlexMovie => !!item),
+            accountId,
+          )
+        )
+          warn('Your catalog is too large to save. It will reload from Plex next time.')
         report(seen.size + (seen.size === 1 ? ' title' : ' titles'), false)
       } catch (error) {
         if (active.aborted) return
@@ -334,16 +660,26 @@ export function setupAccount(
       }
     }
     el('#account h1').textContent = 'Stocking the shelves'
-    await scan(signal, restore && keep ? cachedCatalog(connection) : undefined)
+    await scan(signal, restore && keep ? cachedCatalog(connection, accountId) : undefined)
   }
+
   const pending = takeLogin()
   const saved = remembered()
+  if (wasSessionExpired()) {
+    warn('Your remembered Plex sign-in expired and was cleared. Sign in again when ready.')
+  }
   if (pending !== undefined) {
     panel.showModal()
     let save = false
+    let ttl = DEFAULT_SESSION_TTL_MS
     try {
       save = sessionStorage.getItem(pendingChoice) === 'true'
+      ttl =
+        sessionStorage.getItem(pendingDuration) === '24h'
+          ? SHORT_SESSION_TTL_MS
+          : DEFAULT_SESSION_TTL_MS
       sessionStorage.removeItem(pendingChoice)
+      sessionStorage.removeItem(pendingDuration)
     } catch {}
     void run(
       'Sign in with Plex',
@@ -351,7 +687,7 @@ export function setupAccount(
       async (signal) => {
         const granted = await completeLogin(pending, signal)
         signal.throwIfAborted()
-        approved(granted, save)
+        approved(granted, save, ttl)
       },
       undefined,
       login,
@@ -360,9 +696,20 @@ export function setupAccount(
     token = saved.token
     keep = true
     savedServer = saved.server
+    if (saved.accountId) {
+      activeUser = {
+        id: saved.accountId,
+        uuid: saved.accountId,
+        title: saved.accountName ?? 'Plex User',
+        restricted: Boolean(saved.restricted),
+        admin: !saved.restricted,
+        protected: false,
+      }
+    }
     panel.showModal()
     servers(true)
   }
+
   el('#plex').onclick = () => {
     panel.showModal()
     notice.hidden = true
@@ -372,10 +719,23 @@ export function setupAccount(
   dismissNotice.onclick = () => {
     notice.hidden = true
   }
+  clearSavedDataBtn.onclick = () => {
+    forget()
+    keep = false
+    if (activeCollection) {
+      activeCollection.remember = false
+      activeCollection.saveList = false
+    }
+    optInSaveList.checked = false
+    clearSavedDataBtn.hidden = true
+    status.textContent =
+      'Cleared all saved Plex tokens, cached metadata, lists and preferences from this browser.'
+  }
   el('#account .close').onclick = () => panel.close()
   panel.onclose = () => {
     operation.abort()
     options.replaceChildren()
+    resetPinForm()
     link.onclick = null
     link.removeAttribute('href')
     if (token && !connected) el('#plex span').textContent = 'My Plex'
@@ -384,7 +744,14 @@ export function setupAccount(
     operation.abort()
     importing?.abort()
     clearPendingChoice()
+    resetPinForm()
     token = ''
+    activeUser = undefined
+    activeConnection = undefined
+    activeCollection = undefined
+    locations.clear()
+    lists.clear()
+    memoryPrefs.clear()
     forget()
     location.reload()
   }
