@@ -4,7 +4,7 @@
 
 - **Natural alphabetical shelving:** `Floor` orders titles across libraries and editions using `Intl.Collator('en', { numeric: true, sensitivity: 'base' })` while keeping item IDs stable for covers, favorites, and open cases. As imports arrive or titles move, `updateLocation()` refreshes **Find on shelf** live.
 - **Connected per-visit layouts & wayfinding:** `Layout` generates non-overlapping multi-room aisles with reciprocal exits, colored floor guide runners (`src/wayfinding.ts`), hanging `AISLE N` signs, north-up wall maps, ceiling maps, and shelf labels (`Shelf A`, `Shelf B`, `Shelf C`) that match at every turn.
-- **Teleport (`M`):** Keyboard (`M`) and touch (**Teleport** button) open the interactive north-up room map and destination grid, supporting distant aisles and shuffled pre-login sections.
+- **Teleport (`M`):** Keyboard (`M`) and touch (**Teleport** button) open the interactive north-up room map and one-click category grid, letting visitors jump straight to any category (or shuffled pre-login section) without sifting through raw aisle lists.
 
 ## Living store, shoppers, clerk and ambient audio
 
