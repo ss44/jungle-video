@@ -18,13 +18,13 @@ The [Phase 2 tracker](https://github.com/ss44/aisle-95/issues/1) stays open for 
 
 ## Phase 3 — Scalable stores and bigger libraries
 
-Replace the fixed 48-title room pages with a floor plan based on the collection.
+The [Phase 3 tracker](https://github.com/ss44/aisle-95/issues/3) covers connected aisles and incremental imports. See the [simulated benchmark and validation notes](phase-3-validation.md).
 
-- [ ] Generate aisles, end caps, genre signs and a directory from library size, media types and metadata. Provide a compact layout for small collections.
-- [ ] Keep title locations stable across updates and add a way to jump from search to a physical shelf.
-- [ ] Stream metadata incrementally, cancel stale requests, update changes without a complete reload and support duplicate titles and editions.
-- [ ] Budget GPU memory with nearby shelf loading, texture eviction, batched geometry, lower detail at distance and adaptive render resolution.
-- [ ] Benchmark startup, walking speed, title coverage and memory for 10, 1,000 and 50,000 simulated titles on desktop and mobile.
+- [x] Generate aisles, end caps, genre signs and a directory from library size, media types and metadata. Provide a compact layout for small collections.
+- [x] Keep title locations stable across updates and add a way to jump from search to a physical shelf.
+- [x] Stream metadata incrementally, cancel stale requests, update changes without a complete reload and support duplicate titles and editions.
+- [x] Budget GPU memory with nearby shelf loading, texture eviction, batched geometry, lower detail at distance and adaptive render resolution.
+- [x] Benchmark startup, walking speed, title coverage and memory for 10, 1,000 and 50,000 simulated titles on desktop and mobile.
 
 **Acceptance** Every title has a reachable location. The first aisle is usable before a large import finishes, and memory stays bounded while walking across rooms.
 

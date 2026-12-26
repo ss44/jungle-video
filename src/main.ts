@@ -13,6 +13,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   UsersRound,
   Rotate3d,
   Mouse,
@@ -21,7 +22,8 @@ import {
 import * as T from 'three'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
-import { demo, capacity } from './collection'
+import { demo } from './collection'
+import { fixtures, spacing } from './floor'
 import { createStore } from './store'
 import { setupLibrary } from './library'
 import { el } from './dom'
@@ -34,6 +36,7 @@ const icons = {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   UsersRound,
   Rotate3d,
   Mouse,
@@ -60,25 +63,39 @@ async function start() {
   )
   const covers = await loadCovers()
   let collection = demo(covers)
-  const library = setupLibrary(collection)
-  let store: ReturnType<typeof createStore>
-  let posters = new AbortController()
-  let page = 0
-  setupAccount((next) => {
-    posters.abort()
-    store?.dispose()
-    collection.dispose()
-    collection = next
-    library.setCollection(next)
-    posters = new AbortController()
-    if (context) stock(0)
-    else library.browse(false)
-  })
   const context = canvas.getContext('webgl2', {
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
   })
+  const library = setupLibrary(collection, context ? jump : undefined)
+  let store: ReturnType<typeof createStore>
+  let aisle = 0
+  function redraw() {
+    dirty = true
+  }
+  setupAccount(
+    (next) => {
+      store?.dispose()
+      collection.dispose()
+      collection = next
+      library.setCollection(next)
+      if (context) {
+        store = createStore(collection, redraw)
+        jump(next.floor.aisle(next.order[0]))
+      } else library.browse(false)
+    },
+    (changed) => {
+      library.update(changed)
+      if (!context) return
+      if (hover && changed.has(hover.userData.id)) highlight()
+      if (aisle >= (collection.floor?.count ?? 0)) jump(0)
+      else {
+        sync()
+        if (dirty) store.move(camera.position, 0, 0)
+      }
+    },
+  )
   if (!context) {
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
@@ -87,7 +104,7 @@ async function start() {
     return
   }
   const renderer = new T.WebGLRenderer({ canvas, context })
-  store = createStore(covers)
+  store = createStore(collection, redraw)
   const camera = new T.PerspectiveCamera(55, 1, 0.035, 40)
   camera.rotation.order = 'YXZ'
   let yaw = 0,
@@ -95,54 +112,54 @@ async function start() {
     dirty = true
   const hint = el('#hint')
   let hover: T.Mesh | undefined
+  let scale = 1
   function resize() {
     camera.aspect = innerWidth / innerHeight
     camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2 * Math.atan(0.97 / camera.aspect)), 55, 80)
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)))
+    renderer.setPixelRatio(
+      scale * Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)),
+    )
     renderer.setSize(innerWidth, innerHeight, false)
     dirty = true
   }
-  function stock(index: number) {
-    page = index
-    const offset = page * capacity
-    const items = collection.items.slice(offset, offset + capacity)
-    store = createStore(
-      items.map((m) => collection.tape(m.id)),
-      collection.server,
-      collection.label,
-    )
-    collection.posters(
-      items.map((m) => m.id),
-      () => {
-        dirty = true
-      },
-      posters.signal,
-    )
-    const pages = Math.ceil(collection.items.length / capacity)
-    el('#aisles').hidden = pages <= 1
-    el('#aisles span').textContent = 'Aisle ' + (page + 1) + ' / ' + pages
-    el<HTMLButtonElement>('#aislePrev').disabled = !page
-    el<HTMLButtonElement>('#aisleNext').disabled = page === pages - 1
+  function sync(walking = false) {
+    const index = store.sync(camera.position.x)
+    if (walking && aisle === index) return
+    aisle = index
+    const count = collection.floor?.count ?? 0
+    el('#aisles').hidden = count <= 1
+    el('#aisles span').textContent = 'Aisle ' + (aisle + 1) + ' / ' + count
+    el<HTMLButtonElement>('#aislePrev').disabled = !aisle
+    el<HTMLButtonElement>('#aisleNext').disabled = aisle >= count - 1
+  }
+  function jump(index: number, id?: number) {
+    aisle = index
     reset()
+    if (id === undefined || !collection.floor) return
+    const tape = store.find(id)
+    if (!tape) return
+    const { shelf } = collection.floor.locate(id)
+    const target = tape.getWorldPosition(new T.Vector3())
+    yaw = fixtures[shelf].angle
+    const distance = 1.55
+    camera.position.set(target.x + distance * Math.sin(yaw), 1.55, target.z + distance * Math.cos(yaw))
+    pitch = Math.atan2(target.y - camera.position.y, distance)
+    highlight(tape, innerWidth / 2, innerHeight / 2)
+    canvas.focus()
   }
-  function changePage(step: number) {
-    store.dispose()
-    posters.abort()
-    posters = new AbortController()
-    stock(page + step)
-  }
-  el('#aislePrev').onclick = () => changePage(-1)
-  el('#aisleNext').onclick = () => changePage(1)
+  el('#aislePrev').onclick = () => jump(aisle - 1)
+  el('#aisleNext').onclick = () => jump(aisle + 1)
   function reset() {
     camera.position.set(
-      0,
+      aisle * spacing,
       1.55,
       Math.min(
         5.1,
         Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
       ),
     )
+    sync()
     yaw = 0
     pitch = -0.088
     dirty = true
@@ -172,7 +189,7 @@ async function start() {
     hint.hidden = !tape
     canvas.style.cursor = tape ? 'pointer' : down ? 'grabbing' : 'grab'
     if (tape) {
-      hint.textContent = collection.items[page * capacity + tape.userData.id].title
+      hint.textContent = collection.items[tape.userData.id].title
       hint.style.left = Math.min(x + 16, innerWidth - hint.offsetWidth - 8) + 'px'
       hint.style.top = Math.min(y + 16, innerHeight - hint.offsetHeight - 8) + 'px'
     }
@@ -212,7 +229,7 @@ async function start() {
     if (!tapped) return
     tapped = false
     const hit = pick(e.clientX, e.clientY)
-    if (hit) library.openTape(page * capacity + hit.userData.id)
+    if (hit) library.openTape(hit.userData.id)
   }
   canvas.onpointercancel = () => {
     down = undefined
@@ -248,8 +265,10 @@ async function start() {
       return
     }
     if (k === 'enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) {
+      // Prevent Enter from also activating the newly focused dialog close button.
+      e.preventDefault()
       const hit = pick(innerWidth / 2, innerHeight / 2)
-      if (hit) library.openTape(page * capacity + hit.userData.id)
+      if (hit) library.openTape(hit.userData.id)
       return
     }
     if (k === 'home') reset()
@@ -275,6 +294,8 @@ async function start() {
   }
   showShoppers(showPeople)
   people.onclick = () => showShoppers(!showPeople)
+  let samples = 0,
+    elapsed = 0
   function frame(t: number) {
     const dt = Math.min(0.06, (t - last) / 1000)
     last = t
@@ -298,6 +319,25 @@ async function start() {
         (dx * Math.cos(yaw) + dz * Math.sin(yaw)) * distance,
         (dz * Math.cos(yaw) - dx * Math.sin(yaw)) * distance,
       )
+      if (collection.floor) {
+        sync(true)
+        // Adjust only during continuous input. Idle frames and background tabs
+        // do not indicate how quickly we can draw the store.
+        elapsed += dt
+        if (++samples === 12) {
+          const fps = samples / elapsed
+          const next = T.MathUtils.clamp(
+            scale + (fps < 20 ? -0.25 : fps < 32 ? -0.1 : fps > 52 ? 0.05 : 0),
+            0.55,
+            1,
+          )
+          if (next !== scale) {
+            scale = next
+            resize()
+          }
+          samples = elapsed = 0
+        }
+      }
     }
     if (!document.hidden && !library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
       store.animate(Math.min(0.12, (t - lastShopperFrame) / 1000), camera.position, true)

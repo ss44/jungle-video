@@ -1,8 +1,8 @@
 import { paint, colors, type loadCovers } from './art'
 import { catalog, featured, type Movie } from './catalog'
 import { getPoster, type Connection, type PlexMovie, type Section } from './plex'
+import { Floor } from './floor'
 
-export const capacity = 48
 type Tape = Awaited<ReturnType<typeof loadCovers>>[number]
 export type Collection = {
   order: number[]
@@ -12,7 +12,10 @@ export type Collection = {
   saved: Set<string>
   dispose: () => void
   posters: (ids: number[], draw: (id: number, tape: Tape) => void, signal: AbortSignal) => void
-} & ({ connection: Connection; items: PlexMovie[] } | { connection?: undefined; items: Movie[] })
+} & (
+  | { connection: Connection; items: PlexMovie[]; floor: Floor; invalidate: (ids: Set<number>) => void }
+  | { connection?: undefined; items: Movie[]; floor?: undefined }
+)
 
 export function demo(art: Tape[]): Collection {
   const saved = new Set<string>()
@@ -26,7 +29,12 @@ export function demo(art: Tape[]): Collection {
     label: 'New Releases',
     tape: (id) => art[id],
     saved,
-    dispose() {},
+    dispose() {
+      for (const { cover, spine } of art) {
+        cover.dispose()
+        spine.dispose()
+      }
+    },
     posters() {},
   }
 }
@@ -78,9 +86,11 @@ function caseArt(item: Movie) {
 export function plexCollection(
   connection: Connection,
   section: Section,
-  items: PlexMovie[],
+  slots: Map<string, number>,
   saved: Set<string>,
-): Collection {
+) {
+  const floor = new Floor(section.type, slots)
+  const items = floor.items
   const art = new Map<number, Tape>()
   const loaded = new Set<number>()
   const users = new Map<number, number>()
@@ -99,7 +109,11 @@ export function plexCollection(
     connection,
     items,
     saved,
-    order: items.map((m) => m.id),
+    order: floor.order,
+    floor,
+    invalidate(ids: Set<number>) {
+      ids.forEach(release)
+    },
     server: connection.server.name,
     label: section.title,
     tape,
@@ -107,15 +121,17 @@ export function plexCollection(
       art.forEach((_, id) => release(id))
     },
     posters(ids, draw, signal) {
-      // Keep shelf and search page textures, evict unused pages on navigation.
+      // Search, inspection and nearby shelves share artwork until their last user leaves.
       for (const id of ids) users.set(id, (users.get(id) ?? 0) + 1)
       const queue = ids.filter((id) => !loaded.has(id) && items[id].thumb)
       async function worker() {
         while (queue.length && !signal.aborted) {
           const id = queue.shift()!
-          const image = await getPoster(connection, items[id].thumb!, signal).catch(() => undefined)
+          const item = items[id]
+          if (!item) continue
+          const image = await getPoster(connection, item.thumb!, signal).catch(() => undefined)
           if (image) {
-            if (!signal.aborted) {
+            if (!signal.aborted && items[id] === item) {
               const current = tape(id)
               const canvas = current.cover.image
               canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -143,5 +159,5 @@ export function plexCollection(
         { once: true },
       )
     },
-  }
+  } satisfies Collection
 }

@@ -1,0 +1,49 @@
+import { test, expect } from '@playwright/test'
+import { Floor, fixtures, spacing } from '../src/floor'
+import type { PlexMovie } from '../src/plex'
+
+function titles(size: number) {
+  return Array.from(
+    { length: size },
+    (_, i) => ({ key: String(i), title: 'Same title', id: -1 }) as PlexMovie,
+  )
+}
+
+for (const size of [10, 1000, 50000]) {
+  test(`all ${size} titles have distinct physical locations in movie and TV libraries`, () => {
+    for (const type of ['movie', 'show'] as const) {
+      const floor = new Floor(type)
+      const items = titles(size)
+      for (let n = 0; n < size; n += 200) floor.stock(items.slice(n, n + 200))
+      const locations = new Set<string>()
+      for (let i = 0; i < floor.count; i++) {
+        for (const item of floor.contents(i)) {
+          const { aisle, shelf, x, y } = floor.locate(item.id)
+          const fixture = fixtures[shelf]
+          if (i !== aisle || !fixture || Math.abs(x) > 1.24 || y < 0.31 || y > 1.83)
+            throw Error('Outside shelf')
+          locations.add([aisle * spacing + fixture.x, fixture.z, x, y].join('/'))
+        }
+      }
+      expect(locations.size).toBe(size)
+      expect(floor.order).toHaveLength(size)
+      if (size === 10) expect(floor.count).toBe(1)
+    }
+  })
+}
+
+test('refresh and re-entry preserve slots and reuse only confirmed vacancies', () => {
+  const slots = new Map<string, number>()
+  const floor = new Floor('movie', slots)
+  const items = titles(100)
+  floor.stock(items)
+  const location = floor.locate(items[80].id)
+  expect(floor.stock(titles(100).reverse()).size).toBe(0)
+  floor.stock([{ ...items[80], title: 'Updated' }])
+  expect(floor.items[80].title).toBe('Updated')
+  floor.finish(new Set(items.slice(1).map((i) => i.key)))
+  const next = new Floor('movie', slots)
+  next.stock([...items.slice(1).reverse(), { ...items[0], key: 'new' }])
+  expect(next.items[0].key).toBe('new')
+  expect(next.locate(slots.get('80')!)).toEqual(location)
+})
