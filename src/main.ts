@@ -21,7 +21,7 @@ import {
 import * as T from 'three'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
-import { demo, capacity } from './collection'
+import { demo, capacity, type Collection } from './collection'
 import { createStore } from './store'
 import { setupLibrary } from './library'
 import { el } from './dom'
@@ -64,7 +64,7 @@ async function start() {
   let store: ReturnType<typeof createStore>
   let posters = new AbortController()
   let page = 0
-  setupAccount((next) => {
+  function enter(next: Collection) {
     posters.abort()
     store?.dispose()
     collection.dispose()
@@ -73,15 +73,19 @@ async function start() {
     posters = new AbortController()
     if (context) stock(0)
     else library.browse(false)
-  })
+  }
   const context = canvas.getContext('webgl2', {
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
   })
   if (!context) {
+    setupAccount(enter)
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
+    el('#account').addEventListener('close', () => {
+      if (!library.active()) library.browse(false)
+    })
     el('.brand').onclick = () => library.browse(false)
     if (!library.active()) library.browse(false)
     return
@@ -314,6 +318,8 @@ async function start() {
   }
   reset()
   frame(0)
+  // Start network timeouts after WebGL has finished compiling the initial scene.
+  setupAccount(enter)
   el('#loading').hidden = true
 }
 start().catch((error) => {

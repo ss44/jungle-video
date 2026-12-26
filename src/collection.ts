@@ -1,6 +1,6 @@
 import { paint, colors, type loadCovers } from './art'
 import { catalog, featured, type Movie } from './catalog'
-import { getPoster, type Connection, type PlexMovie, type Section } from './plex'
+import { getPoster, type Connection, type PlexMovie } from './plex'
 
 export const capacity = 48
 type Tape = Awaited<ReturnType<typeof loadCovers>>[number]
@@ -10,6 +10,7 @@ export type Collection = {
   label: string
   tape: (id: number) => Tape
   saved: Set<string>
+  remember?: boolean
   dispose: () => void
   posters: (ids: number[], draw: (id: number, tape: Tape) => void, signal: AbortSignal) => void
 } & ({ connection: Connection; items: PlexMovie[] } | { connection?: undefined; items: Movie[] })
@@ -77,9 +78,9 @@ function caseArt(item: Movie) {
 
 export function plexCollection(
   connection: Connection,
-  section: Section,
   items: PlexMovie[],
   saved: Set<string>,
+  remember: boolean,
 ): Collection {
   const art = new Map<number, Tape>()
   const loaded = new Set<number>()
@@ -97,11 +98,12 @@ export function plexCollection(
   }
   return {
     connection,
+    remember,
     items,
     saved,
     order: items.map((m) => m.id),
     server: connection.server.name,
-    label: section.title,
+    label: 'All Libraries',
     tape,
     dispose() {
       art.forEach((_, id) => release(id))

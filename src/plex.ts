@@ -230,26 +230,66 @@ export function serverRoutes(server: Server) {
   return { remote, relay, local }
 }
 
+async function localAccessDenied() {
+  // Browsers that don't implement this permission still get a normal connection attempt.
+  for (const name of ['local-network', 'local-network-access']) {
+    try {
+      return (await navigator.permissions.query({ name: name as PermissionName })).state === 'denied'
+    } catch {
+      // Older Chromium versions use the combined permission.
+    }
+  }
+  return false
+}
+
+async function verifyIdentity(server: Server, origin: string, local: boolean, signal: AbortSignal) {
+  const mismatch = 'The server identity didn’t match. Refresh the server list and try again.'
+  let text: string
+  try {
+    const identity = await request(origin + '/identity', signal, undefined, {
+      identity: true,
+      local,
+      timeout: local ? 30000 : 6000,
+    })
+    text = await identity.text()
+  } catch (err) {
+    signal.throwIfAborted()
+    // Some PMS versions only let Plex Web read anonymous responses. Keep
+    // authenticated traffic in this browser and never forward local addresses.
+    if (
+      local ||
+      !(err instanceof TypeError) ||
+      !/^https:\/\/\d{1,3}(?:-\d{1,3}){3}\.[a-f0-9]{32}\.plex\.direct:32400$/.test(origin)
+    )
+      throw err
+    const result = await fetch('/.netlify/functions/plex-identity', {
+      method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ origin, machine: server.clientIdentifier }),
+    })
+    if (result.status === 409) throw new PlexError(mismatch)
+    if (result.status !== 204) throw err
+    return
+  }
+  const machine = text.trimStart().startsWith('<')
+    ? new DOMParser()
+        .parseFromString(text, 'application/xml')
+        .documentElement.getAttribute('machineIdentifier')
+    : JSON.parse(text).MediaContainer?.machineIdentifier
+  if (machine !== server.clientIdentifier) throw new PlexError(mismatch)
+}
+
 async function tryConnection(
   server: Server,
   origin: string,
   local: boolean,
   signal: AbortSignal,
 ): Promise<Connection> {
-  // Verify the machine ID before sending the server's access token.
-  const identity = await request(origin + '/identity', signal, undefined, {
-    identity: true,
-    local,
-    timeout: local ? 30000 : 6000,
-  })
-  const text = await identity.text()
-  const machine = text.trimStart().startsWith('<')
-    ? new DOMParser()
-        .parseFromString(text, 'application/xml')
-        .documentElement.getAttribute('machineIdentifier')
-    : JSON.parse(text).MediaContainer?.machineIdentifier
-  if (machine !== server.clientIdentifier)
-    throw new PlexError('The server identity didn’t match. Refresh the server list and try again.')
+  await verifyIdentity(server, origin, local, signal)
   try {
     const response = await request(origin + '/library/sections', signal, server.accessToken, {
       local,
@@ -287,6 +327,10 @@ export async function connect(server: Server, signal: AbortSignal, local = false
     }
   }
   if (failure) throw failure
+  if (local && (await localAccessDenied()))
+    throw new PlexError(
+      'Couldn’t connect locally. Allow local network access in site settings, then try again. If this browser blocks access, use the localhost build on your server’s network.',
+    )
   if (local)
     throw new PlexError(
       'Couldn’t reach this server locally. Check that it’s online, you’re on the same network and your browser allows local access.',
@@ -302,6 +346,15 @@ export async function connect(server: Server, signal: AbortSignal, local = false
   )
 }
 
+export function webLink(server: string, key: string) {
+  return (
+    'https://app.plex.tv/desktop/#!/server/' +
+    encodeURIComponent(server) +
+    '/details?key=' +
+    encodeURIComponent('/library/metadata/' + key)
+  )
+}
+
 function video(m: Metadata, connection: Connection): Video {
   const key = String(m.ratingKey)
   const duration = Math.max(0, Number(m.duration) || 0)
@@ -312,11 +365,7 @@ function video(m: Metadata, connection: Connection): Video {
     duration,
     offset: duration && offset >= duration ? 0 : offset,
     watched: Number(m.viewCount) > 0,
-    url:
-      'https://app.plex.tv/desktop/#!/server/' +
-      encodeURIComponent(connection.server.clientIdentifier) +
-      '/details?key=' +
-      encodeURIComponent('/library/metadata/' + key),
+    url: webLink(connection.server.clientIdentifier, key),
   }
 }
 function movie(m: Metadata, index: number, connection: Connection, section: Section): PlexMovie {
@@ -374,7 +423,7 @@ async function* pages(connection: Connection, path: string, signal: AbortSignal)
       throw new PlexError('The server repeated a page. Refresh this library to continue.')
   }
 }
-export async function readLibrary(
+async function readLibrary(
   connection: Connection,
   section: Section,
   signal: AbortSignal,
@@ -387,6 +436,44 @@ export async function readLibrary(
     if (items.length % 200 === 0 || items.length === total) progress(items.length, total)
   }
   return items
+}
+
+export async function readLibraries(
+  connection: Connection,
+  signal: AbortSignal,
+  progress: (section: Section, index: number, count: number, total?: number) => void,
+) {
+  const items: PlexMovie[] = []
+  const failed: string[] = []
+  const seen = new Set<string>()
+  const { sections } = connection
+  if (!sections.length) throw new PlexError('No movie or TV libraries are available on this server.')
+  for (const [index, section] of sections.entries()) {
+    signal.throwIfAborted()
+    progress(section, index, 0)
+    try {
+      const rows = await readLibrary(connection, section, signal, (n, total) =>
+        progress(section, index, n, total),
+      )
+      for (const item of rows) {
+        if (seen.has(item.key)) continue
+        seen.add(item.key)
+        item.id = items.length
+        items.push(item)
+      }
+    } catch (error) {
+      signal.throwIfAborted()
+      if (sections.length === 1) throw error
+      failed.push(section.title)
+    }
+  }
+  if (!items.length)
+    throw new PlexError(
+      failed.length
+        ? 'Couldn’t load the libraries. Check your access in Plex Web and retry.'
+        : 'All movie and TV libraries are empty.',
+    )
+  return { items, failed }
 }
 
 export async function episodes(connection: Connection, key: string, signal: AbortSignal) {

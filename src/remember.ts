@@ -1,0 +1,125 @@
+import type { Connection, PlexMovie } from './plex'
+import { webLink } from './plex'
+
+const prefix = 'aisle95:plex:'
+const session = prefix + 'session'
+const catalog = prefix + 'catalog'
+const list = prefix + 'list:'
+export type Session = { token: string; server?: string }
+
+function read(key: string) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null')
+  } catch {
+    return null
+  }
+}
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+export function forget() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) localStorage.removeItem(key)
+  } catch {}
+}
+export function remembered(): Session | undefined {
+  const value = read(session)
+  if (typeof value?.token === 'string' && value.token) return value
+}
+export function remember(value: Session) {
+  if (write(session, value)) return true
+  // Prefer the small session and favorites over cached metadata when space runs out.
+  try {
+    localStorage.removeItem(catalog)
+  } catch {}
+  return write(session, value)
+}
+export function favorites(server: string): Set<string> {
+  const ids = read(list + server)
+  return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [])
+}
+export function saveFavorites(server: string, saved: Set<string>) {
+  return write(list + server, [...saved])
+}
+
+function scope(connection: Connection) {
+  return JSON.stringify([
+    connection.server.clientIdentifier,
+    connection.sections.map((s) => [s.key, s.type]),
+  ])
+}
+
+export function cacheCatalog(connection: Connection, items: PlexMovie[]) {
+  // Keep only metadata. Rebuild links and use freshly discovered server credentials on every visit.
+  const rows = items.map(
+    ({ key, type, title, year, genre, rating, runtime, summary, thumb, duration, offset, watched }) => [
+      key,
+      type,
+      title,
+      year,
+      genre,
+      rating,
+      runtime,
+      summary,
+      thumb,
+      duration,
+      offset,
+      watched,
+    ],
+  )
+  const data = { scope: scope(connection), time: Date.now(), rows }
+  if (write(catalog, data)) return true
+  // Large libraries may not fit with full synopses.
+  for (const row of rows) row[7] = ''
+  return write(catalog, data)
+}
+export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
+  const data = read(catalog)
+  if (
+    data?.scope !== scope(connection) ||
+    !Number.isFinite(data.time) ||
+    Date.now() - data.time > 15 * 60 * 1000 ||
+    !Array.isArray(data.rows) ||
+    !data.rows.length
+  )
+    return
+  const items: PlexMovie[] = []
+  for (const row of data.rows) {
+    if (!Array.isArray(row)) return
+    const [key, type, title, year, genre, rating, runtime, summary, thumb, duration, offset, watched] =
+      row
+    if (
+      typeof key !== 'string' ||
+      !/^\d+$/.test(key) ||
+      (type !== 'movie' && type !== 'show') ||
+      ![title, year, genre, rating, runtime, summary].every((v) => typeof v === 'string') ||
+      (thumb != null && typeof thumb !== 'string') ||
+      !Number.isFinite(duration) ||
+      !Number.isFinite(offset) ||
+      typeof watched !== 'boolean'
+    )
+      return
+    items.push({
+      id: items.length,
+      key,
+      type,
+      title,
+      year,
+      genre,
+      rating,
+      runtime,
+      summary,
+      thumb,
+      duration,
+      offset,
+      watched,
+      url: webLink(connection.server.clientIdentifier, key),
+    })
+  }
+  return items
+}

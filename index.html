@@ -54,9 +54,11 @@
         <div id="stick" aria-label="Move"><div></div></div>
         <span>Drag to look · Tap a tape</span>
       </div>
+      <button id="notice" role="status" title="Dismiss" hidden></button>
       <div id="loading">
         <div class="brand"><img src="/src/assets/mark.svg?inline" alt="" />AISLE<span>95</span></div>
         <p>Opening the store…</p>
+        <progress aria-label="Opening the store"></progress>
       </div>
     </main>
     <dialog id="account" aria-labelledby="accountTitle">
@@ -65,6 +67,16 @@
         <button class="close" aria-label="Close Plex"><i data-lucide="x"></i></button>
       </div>
       <p id="accountStatus" role="status"></p>
+      <progress id="accountProgress" aria-label="Plex loading progress" hidden></progress>
+      <label id="rememberChoice" hidden>
+        <input type="checkbox" id="remember" />
+        <span
+          >Remember me on this device<small
+            >Save my Plex access token, catalog and list in this browser. Only use on a trusted
+            device.</small
+          ></span
+        >
+      </label>
       <a id="authorize" target="_blank" rel="noopener noreferrer" hidden>Continue to Plex ↗</a>
       <div id="options"></div>
       <button id="signOut" hidden>Sign out of Aisle 95</button>

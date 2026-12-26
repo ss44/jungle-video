@@ -10,13 +10,13 @@ Walk through a ’90s video rental store, pick up a VHS case, and flip it over t
 
 ## Using the store
 
-1. Choose **Sign in with Plex** and then **Continue to Plex**. Plex opens in the same tab.
-2. Approve Aisle 95 on Plex. Plex returns you to the server list automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
-3. Choose an owned or shared server and a movie or TV library. No server address or personal API key is required.
-4. Browse 48 titles per aisle or search the entire selected library by title, year or genre. The wall sign shows your server name. The central rack shows the library name.
-5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same library remembers the episode you picked.
+1. Choose **Sign in with Plex**. On a trusted device, you can check **Remember me on this device** before choosing **Continue to Plex**. Plex opens in the same tab.
+2. Approve Aisle 95 on Plex. Plex returns you to the store automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
+3. Choose an owned or shared server if you have more than one. Aisle 95 automatically loads every accessible movie and TV library on that server. The progress bar shows which library is loading and how many titles have arrived.
+4. Browse 48 titles per aisle or search across libraries by title, year or genre. The wall sign shows your server name.
+5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same session remembers the episode you picked.
 6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and tape. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
-7. Select the server name to change servers, change libraries or sign out of Aisle 95.
+7. Select the server name to switch servers or sign out. Select the same server again to refresh the catalog or retry a library that failed.
 
 The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
 
@@ -30,15 +30,21 @@ See the [Phase 2 test plan](docs/phase-2-validation.md) for the remaining live c
 
 ## Privacy and connectivity
 
-The public URL serves a static build. Each visitor authorizes their own account. The browser follows the [Plex PIN flow and server discovery protocol](https://developer.plex.tv/pms/). It sends account credentials only to Plex and uses the selected server’s access token for metadata, artwork and playback commands. Aisle 95 keeps account and server tokens in memory and sends them in request headers.
+The store uses a static web app and an optional server identity check. Each visitor authorizes their own account. The browser follows the [Plex PIN flow and server discovery protocol](https://developer.plex.tv/pms/). It sends account credentials only to Plex and uses the selected server’s access token for metadata, artwork and playback commands. By default, tokens stay in memory and travel in request headers.
 
 Remote playback requests a [temporary token from the selected server](https://developer.plex.tv/pms/). It grants the player your access to that server for up to 48 hours. The [Plex Companion command](https://github.com/plexinc/plex-media-player/wiki/Remote-control-API) carries this token in an HTTPS request URL, which can appear in server or proxy logs. Only use players you trust. Never share network captures or command URLs.
 
-During sign-in, the tab temporarily stores the PIN ID, client identifier and expiry so it can check approval when Plex redirects back. A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
+During sign-in, the tab temporarily stores the PIN ID, client identifier, expiry and remember-me choice for the redirect. A device identifier and demo favorites can persist locally.
 
-Reload or sign out to end the local session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
+**Remember me on this device** saves your Plex account token, selected server ID, catalog metadata and My List in this site’s local storage. Scripts running on this origin can read them. Leave this option unchecked on shared devices. On reload, Aisle 95 checks access with Plex and reconnects to the server before using a matching catalog up to 15 minutes old. It fetches server credentials and artwork afresh. If space is limited, the app tries saving without synopses, then falls back to reloading titles from Plex.
 
-The browser needs a reachable HTTPS connection to the chosen server. Aisle 95 tries remote addresses and then Plex Relay, checking server identity before sending the server token. If neither works and Plex lists a secure local address, you can choose **Try local network**. Your browser may ask for local network permission. The app uses the addresses Plex lists for the selected server and does not scan for devices. You can decline and go back to choose another server. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable. Check access in Plex Web, retry, or choose a different server.
+**Sign out of Aisle 95** clears the remembered Plex data for this site. Without Remember me, reloading also ends the session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
+
+### Server connections
+
+Aisle 95 tries remote HTTPS addresses and Plex Relay, checking the server identity before sending its access token. Some servers only allow Plex Web to read the anonymous identity response. If the browser cannot read it for a public IPv4 `plex.direct` address on port 32400, the app sends that origin and expected machine ID to its own `plex-identity` function. The function checks the server’s public HTTPS identity and returns a match or failure status. It receives no Plex token, library data or local address. Authenticated library requests go directly from the browser to Plex.
+
+If remote access fails and Plex lists a secure local address, choose **Try local network**. Allow local network access in your browser’s site settings if prompted. For embedded browsers that deny this permission, run the app on localhost on the same network as the server. The app only tries addresses Plex lists for the selected server. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable.
 
 ## Controls
 
@@ -62,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-For a portable build, run `npm run build`. The generated `dist/index.html` includes fonts and artwork. The demo works offline. Use HTTPS or localhost for Plex sign-in.
+For a portable build, run `npm run build`. The generated `dist/index.html` includes fonts and artwork. The demo works offline. Use HTTPS or localhost for Plex sign-in. The development and preview servers include the identity check. Hosting only the portable HTML omits this fallback.
 
 ```sh
 npm run build
@@ -75,6 +81,6 @@ Set `CHROMIUM_PATH` to use an existing Chromium installation. Browser tests cove
 
 ## Releases and next phases
 
-**Verify prototype** builds the app, runs the Chromium suite, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build` and the publish directory is `dist`.
+**Verify prototype** builds the app, runs the Chromium suite, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build`, the publish directory is `dist`, and the identity helper lives in the default `netlify/functions` directory.
 
 **Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).

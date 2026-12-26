@@ -1,4 +1,5 @@
 import { capacity, type Collection } from './collection'
+import { saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
 export function setupLibrary(initial: Collection) {
@@ -102,6 +103,9 @@ export function setupLibrary(initial: Collection) {
     page = 0
     el('#field').hidden = list
     el('#library h1').textContent = list ? 'My List' : 'Search tapes'
+    el('#sessionNote').textContent = collection.remember
+      ? 'Saved on this device for this server.'
+      : 'Saved for this tab’s session.'
     el('#sessionNote').hidden = !collection.server || !list
     renderResults()
     library.showModal()
@@ -115,6 +119,13 @@ export function setupLibrary(initial: Collection) {
       id = key(current)
     if (saved.has(id)) saved.delete(id)
     else saved.add(id)
+    if (
+      collection.connection &&
+      collection.remember &&
+      !saveFavorites(collection.connection.server.clientIdentifier, saved)
+    ) {
+      el('#sessionNote').textContent = 'Browser storage is full. This change is saved for this tab only.'
+    }
     if (!collection.server)
       try {
         localStorage.setItem('aisle95:list', JSON.stringify([...saved].map(Number)))
