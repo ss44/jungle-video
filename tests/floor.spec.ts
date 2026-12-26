@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { Floor, fixtures, mediaLabel, spacing } from '../src/floor'
+import { Layout, floorPlan, resolveShopperPosition } from '../src/layout'
 import type { PlexMovie } from '../src/plex'
 
 function titles(size: number) {
@@ -32,32 +33,74 @@ for (const size of [10, 1000, 50000]) {
   })
 }
 
-test('refresh and re-entry preserve slots and reuse only confirmed vacancies', () => {
+test('refresh and re-entry preserve IDs and reuse only confirmed vacancies', () => {
   const slots = new Map<string, number>()
   const floor = new Floor('movie', slots)
   const items = titles(100)
   floor.stock(items)
-  const location = floor.locate(items[80].id)
+  const location = floor.locate(items[80]!.id)
   expect(floor.stock(titles(100).reverse()).size).toBe(0)
-  floor.stock([{ ...items[80], title: 'Updated' }])
-  expect(floor.items[80].title).toBe('Updated')
+  floor.stock([{ ...items[80]!, title: 'Updated' }])
+  expect(floor.items[80]!.title).toBe('Updated')
   floor.finish(new Set(items.slice(1).map((i) => i.key)))
   const next = new Floor('movie', slots)
-  next.stock([...items.slice(1).reverse(), { ...items[0], key: 'new' }])
-  expect(next.items[0].key).toBe('new')
-  expect(next.locate(slots.get('80')!)).toEqual(location)
+  next.stock([...items.slice(1).reverse(), { ...items[0]!, key: 'new' }])
+  expect(next.items[0]!.key).toBe('new')
+  expect(slots.get('80')).toBe(80)
+  expect(next.locate(80)).not.toEqual(location)
+  expect(next.order.at(-1)).toBe(0)
 })
 
-test('occupied aisle helpers skip vacated aisles and label mixed aisles accurately', () => {
+test('incremental pages, renames and removals keep shelf ranks in natural title order', () => {
   const floor = new Floor('movie')
-  const items = titles(60)
-  floor.stock(items)
-  // Vacate every item in Aisle 0 (0..47), leaving only Aisle 1 (48..59).
-  floor.finish(new Set(items.slice(48).map((i) => i.key)))
-  expect(floor.contents(0)).toHaveLength(0)
-  expect(floor.firstOccupied()).toBe(1)
-  expect(floor.stepOccupied(1, -1)).toBeUndefined()
-  expect(floor.stepOccupied(0, 1)).toBe(1)
+  const items = titles(55).map((item, i) => ({ ...item, title: 'Film ' + (i + 1) }))
+  floor.stock(items.slice(7).reverse())
+  const id = items[48]!.id
+  expect(floor.aisle(id)).toBe(0)
+  floor.stock(items.slice(0, 7))
+  expect(floor.contents(1)[0]!.id).toBe(id)
+  expect(floor.aisle(id)).toBe(1)
+  expect(floor.order.map((i) => floor.items[i]!.title)).toEqual(items.map((item) => item.title))
+  floor.stock([{ ...items[48]!, title: 'alpha' }])
+  expect(floor.order[0]).toBe(id)
+  floor.finish(new Set(items.slice(7).map((item) => item.key)))
+  expect(floor.count).toBe(1)
+  expect(floor.contents(0)[1]!.title).toBe('Film 8')
+})
+
+test('generated rooms form a stable path with reciprocal exits and matching shelf labels', () => {
+  const floor = new Floor('movie')
+  floor.stock(titles(480))
+  const layout = new Layout(() => 0.15)
+  layout.extend(3)
+  const start = structuredClone(layout.rooms)
+  layout.extend(floor.count)
+  expect(layout.rooms.slice(0, 3)).toEqual(start)
+  expect(layout.rooms[2]!.z).toBeLessThan(0)
+  for (const [i, room] of layout.rooms.entries()) {
+    expect(layout.at(room.x, room.z)).toBe(i)
+    const plan = floorPlan(layout, i, floor)
+    expect(plan.racks.map((r) => r.label)).toEqual(['Shelf A', 'Shelf B', 'Shelf C'])
+    expect(plan.exits).toHaveLength(i === 0 || i === floor.count - 1 ? 1 : 2)
+    for (const { x, z, aisle } of plan.exits) {
+      expect(Math.abs(x) + Math.abs(z)).toBe(1)
+      expect(layout.at(room.x + x * spacing, room.z + z * 12)).toBe(aisle - 1)
+      expect(
+        floorPlan(layout, aisle - 1, floor).exits.some(
+          (e) => e.aisle === i + 1 && e.x === -x && e.z === -z,
+        ),
+      ).toBe(true)
+    }
+  }
+})
+
+test('shopper obstacle resolution pushes shoppers clear of angled generated racks', () => {
+  const pos = { x: 0, z: -0.38 }
+  resolveShopperPosition(pos, [{ x: 0, z: -0.38, w: 3.16, d: 0.74, a: 0 }], 0.45)
+  expect(Math.abs(pos.z + 0.38)).toBeGreaterThanOrEqual(0.74 / 2 + 0.44)
+})
+
+test('occupied aisle helpers label mixed aisles accurately', () => {
   expect(mediaLabel([{ type: 'movie' } as PlexMovie])).toBe('Movies')
   expect(mediaLabel([{ type: 'show' } as PlexMovie])).toBe('TV')
   expect(mediaLabel([{ type: 'movie' } as PlexMovie, { type: 'show' } as PlexMovie])).toBe('Movies & TV')

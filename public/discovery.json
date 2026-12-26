@@ -188,41 +188,245 @@
     }
   ],
   "popularMovies": [
-    { "rank": 1, "title": "Dune: Part Two", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt15239678", "tmdb://693134"] },
-    { "rank": 2, "title": "Oppenheimer", "year": "2023", "mediaType": "movie", "guids": ["imdb://tt15398776", "tmdb://872585"] },
-    { "rank": 3, "title": "Sinners", "year": "2025", "mediaType": "movie", "guids": ["imdb://tt31193180", "tmdb://1233413"] },
-    { "rank": 4, "title": "The Wild Robot", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt29623480", "tmdb://1184918"] },
-    { "rank": 5, "title": "Anora", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt28607951", "tmdb://1064213"] },
-    { "rank": 6, "title": "Conclave", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt20215234", "tmdb://974576"] },
-    { "rank": 7, "title": "Furiosa: A Mad Max Saga", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt12037194", "tmdb://786892"] },
-    { "rank": 8, "title": "The Substance", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt17526714", "tmdb://933260"] },
-    { "rank": 9, "title": "Inside Out 2", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt22022452", "tmdb://1022789"] },
-    { "rank": 10, "title": "Spider-Man: Across the Spider-Verse", "year": "2023", "mediaType": "movie", "guids": ["imdb://tt9362722", "tmdb://569094"] },
-    { "rank": 11, "title": "Interstellar", "year": "2014", "mediaType": "movie", "guids": ["imdb://tt0816692", "tmdb://157336"] },
-    { "rank": 12, "title": "The Dark Knight", "year": "2008", "mediaType": "movie", "guids": ["imdb://tt0468569", "tmdb://155"] },
-    { "rank": 13, "title": "The Matrix", "year": "1999", "mediaType": "movie", "guids": ["imdb://tt0133093", "tmdb://603"] },
-    { "rank": 14, "title": "Jurassic Park", "year": "1993", "mediaType": "movie", "guids": ["imdb://tt0107290", "tmdb://329"] },
-    { "rank": 15, "title": "Pulp Fiction", "year": "1994", "mediaType": "movie", "guids": ["imdb://tt0110912", "tmdb://680"] },
-    { "rank": 16, "title": "Parasite", "year": "2019", "mediaType": "movie", "guids": ["imdb://tt6751668", "tmdb://496243"] },
-    { "rank": 17, "title": "Everything Everywhere All at Once", "year": "2022", "mediaType": "movie", "guids": ["imdb://tt6710474", "tmdb://545611"] },
-    { "rank": 18, "title": "Nosferatu", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt5040012", "tmdb://426063"] },
-    { "rank": 19, "title": "The Brutalist", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt8999762", "tmdb://549509"] },
-    { "rank": 20, "title": "Alien: Romulus", "year": "2024", "mediaType": "movie", "guids": ["imdb://tt18412256", "tmdb://945961"] }
+    {
+      "rank": 1,
+      "title": "Dune: Part Two",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt15239678", "tmdb://693134"]
+    },
+    {
+      "rank": 2,
+      "title": "Oppenheimer",
+      "year": "2023",
+      "mediaType": "movie",
+      "guids": ["imdb://tt15398776", "tmdb://872585"]
+    },
+    {
+      "rank": 3,
+      "title": "Sinners",
+      "year": "2025",
+      "mediaType": "movie",
+      "guids": ["imdb://tt31193180", "tmdb://1233413"]
+    },
+    {
+      "rank": 4,
+      "title": "The Wild Robot",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt29623480", "tmdb://1184918"]
+    },
+    {
+      "rank": 5,
+      "title": "Anora",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt28607951", "tmdb://1064213"]
+    },
+    {
+      "rank": 6,
+      "title": "Conclave",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt20215234", "tmdb://974576"]
+    },
+    {
+      "rank": 7,
+      "title": "Furiosa: A Mad Max Saga",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt12037194", "tmdb://786892"]
+    },
+    {
+      "rank": 8,
+      "title": "The Substance",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt17526714", "tmdb://933260"]
+    },
+    {
+      "rank": 9,
+      "title": "Inside Out 2",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt22022452", "tmdb://1022789"]
+    },
+    {
+      "rank": 10,
+      "title": "Spider-Man: Across the Spider-Verse",
+      "year": "2023",
+      "mediaType": "movie",
+      "guids": ["imdb://tt9362722", "tmdb://569094"]
+    },
+    {
+      "rank": 11,
+      "title": "Interstellar",
+      "year": "2014",
+      "mediaType": "movie",
+      "guids": ["imdb://tt0816692", "tmdb://157336"]
+    },
+    {
+      "rank": 12,
+      "title": "The Dark Knight",
+      "year": "2008",
+      "mediaType": "movie",
+      "guids": ["imdb://tt0468569", "tmdb://155"]
+    },
+    {
+      "rank": 13,
+      "title": "The Matrix",
+      "year": "1999",
+      "mediaType": "movie",
+      "guids": ["imdb://tt0133093", "tmdb://603"]
+    },
+    {
+      "rank": 14,
+      "title": "Jurassic Park",
+      "year": "1993",
+      "mediaType": "movie",
+      "guids": ["imdb://tt0107290", "tmdb://329"]
+    },
+    {
+      "rank": 15,
+      "title": "Pulp Fiction",
+      "year": "1994",
+      "mediaType": "movie",
+      "guids": ["imdb://tt0110912", "tmdb://680"]
+    },
+    {
+      "rank": 16,
+      "title": "Parasite",
+      "year": "2019",
+      "mediaType": "movie",
+      "guids": ["imdb://tt6751668", "tmdb://496243"]
+    },
+    {
+      "rank": 17,
+      "title": "Everything Everywhere All at Once",
+      "year": "2022",
+      "mediaType": "movie",
+      "guids": ["imdb://tt6710474", "tmdb://545611"]
+    },
+    {
+      "rank": 18,
+      "title": "Nosferatu",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt5040012", "tmdb://426063"]
+    },
+    {
+      "rank": 19,
+      "title": "The Brutalist",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt8999762", "tmdb://549509"]
+    },
+    {
+      "rank": 20,
+      "title": "Alien: Romulus",
+      "year": "2024",
+      "mediaType": "movie",
+      "guids": ["imdb://tt18412256", "tmdb://945961"]
+    }
   ],
   "popularShows": [
-    { "rank": 1, "title": "Severance", "year": "2022", "mediaType": "show", "guids": ["imdb://tt11280740", "tmdb://95396", "tvdb://371980"] },
-    { "rank": 2, "title": "The Last of Us", "year": "2023", "mediaType": "show", "guids": ["imdb://tt3581920", "tmdb://100088", "tvdb://392256"] },
-    { "rank": 3, "title": "Andor", "year": "2022", "mediaType": "show", "guids": ["imdb://tt9253284", "tmdb://83867", "tvdb://393189"] },
-    { "rank": 4, "title": "The Bear", "year": "2022", "mediaType": "show", "guids": ["imdb://tt14452776", "tmdb://136315", "tvdb://403294"] },
-    { "rank": 5, "title": "Shōgun", "year": "2024", "mediaType": "show", "guids": ["imdb://tt2788316", "tmdb://126308", "tvdb://392080"] },
-    { "rank": 6, "title": "Fallout", "year": "2024", "mediaType": "show", "guids": ["imdb://tt12637874", "tmdb://106379", "tvdb://384820"] },
-    { "rank": 7, "title": "The White Lotus", "year": "2021", "mediaType": "show", "guids": ["imdb://tt13406094", "tmdb://111803", "tvdb://390430"] },
-    { "rank": 8, "title": "Silo", "year": "2023", "mediaType": "show", "guids": ["imdb://tt14688458", "tmdb://125988", "tvdb://403245"] },
-    { "rank": 9, "title": "Slow Horses", "year": "2022", "mediaType": "show", "guids": ["imdb://tt5875444", "tmdb://95480", "tvdb://372462"] },
-    { "rank": 10, "title": "Arcane", "year": "2021", "mediaType": "show", "guids": ["imdb://tt11126994", "tmdb://94605", "tvdb://371028"] },
-    { "rank": 11, "title": "Breaking Bad", "year": "2008", "mediaType": "show", "guids": ["imdb://tt0903747", "tmdb://1396", "tvdb://81189"] },
-    { "rank": 12, "title": "Better Call Saul", "year": "2015", "mediaType": "show", "guids": ["imdb://tt3032476", "tmdb://60059", "tvdb://273181"] },
-    { "rank": 13, "title": "The Pitt", "year": "2025", "mediaType": "show", "guids": ["imdb://tt31938062", "tmdb://250307", "tvdb://448002"] },
-    { "rank": 14, "title": "The Studio", "year": "2025", "mediaType": "show", "guids": ["imdb://tt23649128", "tmdb://247767", "tvdb://439344"] }
+    {
+      "rank": 1,
+      "title": "Severance",
+      "year": "2022",
+      "mediaType": "show",
+      "guids": ["imdb://tt11280740", "tmdb://95396", "tvdb://371980"]
+    },
+    {
+      "rank": 2,
+      "title": "The Last of Us",
+      "year": "2023",
+      "mediaType": "show",
+      "guids": ["imdb://tt3581920", "tmdb://100088", "tvdb://392256"]
+    },
+    {
+      "rank": 3,
+      "title": "Andor",
+      "year": "2022",
+      "mediaType": "show",
+      "guids": ["imdb://tt9253284", "tmdb://83867", "tvdb://393189"]
+    },
+    {
+      "rank": 4,
+      "title": "The Bear",
+      "year": "2022",
+      "mediaType": "show",
+      "guids": ["imdb://tt14452776", "tmdb://136315", "tvdb://403294"]
+    },
+    {
+      "rank": 5,
+      "title": "Shōgun",
+      "year": "2024",
+      "mediaType": "show",
+      "guids": ["imdb://tt2788316", "tmdb://126308", "tvdb://392080"]
+    },
+    {
+      "rank": 6,
+      "title": "Fallout",
+      "year": "2024",
+      "mediaType": "show",
+      "guids": ["imdb://tt12637874", "tmdb://106379", "tvdb://384820"]
+    },
+    {
+      "rank": 7,
+      "title": "The White Lotus",
+      "year": "2021",
+      "mediaType": "show",
+      "guids": ["imdb://tt13406094", "tmdb://111803", "tvdb://390430"]
+    },
+    {
+      "rank": 8,
+      "title": "Silo",
+      "year": "2023",
+      "mediaType": "show",
+      "guids": ["imdb://tt14688458", "tmdb://125988", "tvdb://403245"]
+    },
+    {
+      "rank": 9,
+      "title": "Slow Horses",
+      "year": "2022",
+      "mediaType": "show",
+      "guids": ["imdb://tt5875444", "tmdb://95480", "tvdb://372462"]
+    },
+    {
+      "rank": 10,
+      "title": "Arcane",
+      "year": "2021",
+      "mediaType": "show",
+      "guids": ["imdb://tt11126994", "tmdb://94605", "tvdb://371028"]
+    },
+    {
+      "rank": 11,
+      "title": "Breaking Bad",
+      "year": "2008",
+      "mediaType": "show",
+      "guids": ["imdb://tt0903747", "tmdb://1396", "tvdb://81189"]
+    },
+    {
+      "rank": 12,
+      "title": "Better Call Saul",
+      "year": "2015",
+      "mediaType": "show",
+      "guids": ["imdb://tt3032476", "tmdb://60059", "tvdb://273181"]
+    },
+    {
+      "rank": 13,
+      "title": "The Pitt",
+      "year": "2025",
+      "mediaType": "show",
+      "guids": ["imdb://tt31938062", "tmdb://250307", "tvdb://448002"]
+    },
+    {
+      "rank": 14,
+      "title": "The Studio",
+      "year": "2025",
+      "mediaType": "show",
+      "guids": ["imdb://tt23649128", "tmdb://247767", "tvdb://439344"]
+    }
   ]
 }

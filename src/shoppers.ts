@@ -1,36 +1,39 @@
 import * as T from 'three'
 import { fade } from './art'
+import { resolveShopperPosition, type Room, type ShopperObstacle } from './layout'
+export type { ShopperObstacle }
 
-// Each route follows a clear strip between the shelving and the end caps.
-// A stop's last two fields are the facing angle and browsing time in seconds.
+// Base stops follow clear walkways; at runtime shoppers dynamically steer
+// around generated shelves, each other, and close-range camera positions.
 type Stop = [number, number, number, number]
 export const routes: Stop[][] = [
   [
-    [-2.74, -0.93, -1.57, 2.8],
-    [-2.65, -3.8, -2.5, 1],
+    [-2.45, -0.93, -1.57, 2.8],
+    [-2.35, -3.8, -2.5, 1],
     [-1.55, -4.38, Math.PI, 4],
-    [-2.85, -3.5, 0, 0],
-    [-2.8, 2.8, -1.57, 3],
-    [-2.75, 4.5, 0.6, 1],
-    [-2.6, 1, Math.PI, 0],
+    [-2.5, -3.5, 0, 0],
+    [-2.45, 2.8, -1.57, 3],
+    [-2.35, 4.3, 0.6, 1],
+    [-2.35, 1, Math.PI, 0],
   ],
   [
-    [2.83, -1.65, 1.57, 4.5],
-    [2.73, 1.7, 1.57, 1.5],
-    [2.82, 4.56, -0.7, 3],
-    [2.68, 1.2, Math.PI, 0],
-    [2.63, -2.65, 1.57, 2],
-    [2.65, -4.3, Math.PI, 3],
+    [2.45, -1.65, 1.57, 4.5],
+    [2.35, 1.7, 1.57, 1.5],
+    [2.45, 4.3, -0.7, 3],
+    [2.35, 1.2, Math.PI, 0],
+    [2.35, -2.65, 1.57, 2],
+    [2.35, -4.2, Math.PI, 3],
   ],
   [
     [0.7, -2.05, 0, 2],
     [-1.56, -1.78, 0, 3],
     [-0.55, -3.1, Math.PI, 0],
-    [0.65, -4.42, Math.PI, 4],
+    [0.65, -4.35, Math.PI, 4],
     [1.8, -3.5, 0, 1],
     [1.55, -1.95, -0.4, 4],
   ],
 ]
+
 export function shoppers(scene: T.Scene) {
   const people = new T.Group()
   scene.add(people)
@@ -65,16 +68,35 @@ export function shoppers(scene: T.Scene) {
     parent.add(g)
     return g
   }
-  const outfits = [
-    ['#ba7656', '#241921', '#1bb4a0', '#34416d', '#ffbe46'],
-    ['#f7bd92', '#763d2f', '#b53152', '#425888', '#fff4cf'],
-    ['#865339', '#231831', '#f9b52f', '#233051', '#3182b8'],
+  const cast = [
+    ['pilot', '#ba7656', '#241921', '#efe6d8', '#36506b', '#e94437'],
+    ['detective', '#f7bd92', '#763d2f', '#c89159', '#353252', '#522739'],
+    ['alien', '#9ae7b0', '#397068', '#784baf', '#233051', '#f9b52f'],
+    ['diver', '#865339', '#231831', '#13798e', '#151b34', '#ffb926'],
+    ['cowboy', '#d89c76', '#482531', '#3476a6', '#382738', '#d24b37'],
+    ['director', '#a86850', '#251a24', '#363046', '#242943', '#f0486c'],
   ] as const
   const heights = [1, 0.94, 1.05] as const
-  function person(route: Stop[], index: number) {
-    const [skin, hair, shirt, pants, accent] = outfits[index % outfits.length]!
+  const first = Math.floor(Math.random() * cast.length)
+
+  type ActorState = {
+    worldX: number
+    worldZ: number
+    active: boolean
+    step: (
+      dt: number,
+      camera: T.Vector3,
+      room: Room | undefined,
+      obstacles: ShopperObstacle[],
+      peers: ActorState[],
+    ) => void
+  }
+
+  function person(route: Stop[], index: number): ActorState {
+    const [role, skin, hair, shirt, pants, accent] = cast[(first + 2 * index) % cast.length]!
     const start = route[0]!
-    const root = joint(people, start[0], 0, start[1])
+    const zone = joint(people, 0, 0, 0)
+    const root = joint(zone, start[0], 0, start[1])
     const shade = new T.Mesh(
       new T.PlaneGeometry(0.99, 0.72),
       new T.MeshBasicMaterial({
@@ -106,13 +128,40 @@ export function shoppers(scene: T.Scene) {
     }
     part(head, skin, 0, -0.031, 0.172, 0.048, 0.049, 0.051, true)
     part(head, '#7d413a', 0, -0.087, 0.158, 0.055, 0.01, 0.01)
-    if (index === 1) {
-      part(head, hair, 0, 0.17, -0.182, 0.185, 0.185, 0.193, true)
-      part(head, hair, 0, 0.015, -0.222, 0.162, 0.337, 0.135, true)
-      part(head, accent, 0, 0.137, -0.205, 0.17, 0.045, 0.14)
+    // Costumes from the store's imaginary sci-fi, mystery and adventure films.
+    if (role === 'pilot') {
+      part(head, shirt, 0, 0.035, -0.035, 0.5, 0.57, 0.51, true)
+      part(head, '#132945', 0, 0.025, 0.108, 0.48, 0.38, 0.36, true)
+      part(head, '#75c9e4', -0.056, 0.108, 0.26, 0.134, 0.03, 0.025)
+      part(body, '#64798e', 0, 1.2, -0.2, 0.33, 0.46, 0.18)
+      for (const s of [-1, 1]) part(head, accent, s * 0.24, 0, 0, 0.046, 0.17, 0.16)
+    } else if (role === 'alien') {
+      for (const s of [-1, 1]) {
+        part(head, skin, s * 0.118, 0.28, 0, 0.025, 0.22, 0.025).rotation.z = -s * 0.3
+        part(head, accent, s * 0.15, 0.39, 0, 0.09, 0.09, 0.09, true)
+        part(head, '#142131', s * 0.083, 0.01, 0.155, 0.093, 0.119, 0.05, true)
+      }
+    } else if (role === 'diver') {
+      part(head, accent, 0, 0.018, 0, 0.407, 0.058, 0.47)
+      part(head, '#14203a', 0, 0.018, 0.17, 0.34, 0.148, 0.08)
+      part(head, '#61c6d2', 0, 0.018, 0.21, 0.29, 0.093, 0.02)
+      part(head, accent, 0.218, 0.135, 0.13, 0.044, 0.44, 0.044)
+      part(body, '#dfb444', 0, 1.18, -0.23, 0.23, 0.64, 0.23, true)
+    } else if (role === 'director') {
+      part(head, '#101527', 0, 0.19, 0, 0.438, 0.187, 0.409, true)
+      part(head, '#101527', 0, 0.131, 0.18, 0.346, 0.034, 0.26)
+      for (const s of [-1, 1]) part(head, accent, s * 0.204, 0, 0, 0.103, 0.201, 0.19, true)
+      part(head, '#101527', 0.155, -0.056, 0.115, 0.027, 0.027, 0.25)
+      part(body, '#fff6da', 0.093, 1.17, 0.15, 0.13, 0.162, 0.021)
     } else {
-      part(head, accent, 0, 0.176, -0.006, 0.413, 0.193, 0.38, true)
-      part(head, accent, 0, 0.128, 0.156, 0.355, 0.038, 0.263)
+      const western = role === 'cowboy'
+      const felt = western ? '#fff0c1' : '#393046'
+      part(head, felt, 0, 0.136, 0, western ? 0.715 : 0.59, 0.06, 0.58, true)
+      part(head, felt, 0, 0.223, 0, 0.41, 0.25, 0.42, true)
+      part(head, accent, 0, 0.186, 0, 0.42, 0.078, 0.44, true)
+      part(body, accent, 0, 1.394, 0, 0.36, 0.103, 0.32)
+      part(body, accent, 0, 1.314, 0.165, 0.13, 0.13, 0.02).rotation.z = Math.PI / 4
+      if (!western) part(body, shirt, 0, 0.862, 0, 0.46, 0.43, 0.32)
     }
     const legs: T.Group[] = [],
       arms: T.Group[] = [],
@@ -139,47 +188,143 @@ export function shoppers(scene: T.Scene) {
       arms.push(arm)
       knees.push(knee)
     }
+
     let stop = 0,
       wait = start[3],
       stride = 0,
-      speed = 0
+      speed = 0,
+      browsePhase = index * 1.7,
+      inspectMode = index % 2 === 0
     root.rotation.y = start[2]
-    return (dt: number, camera: T.Vector3) => {
-      const near = Math.hypot(camera.x - root.position.x, camera.z - root.position.z)
-      root.visible = near > 0.88
-      const [x, z, look] = route[stop]!
-      const dx = x - root.position.x,
-        dz = z - root.position.z,
-        d = Math.hypot(dx, dz)
-      const walking = d > 0.01
-      const goal = walking ? Math.atan2(dx, dz) : look
-      const turn = goal - root.rotation.y
-      root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5)
-      speed = T.MathUtils.damp(speed, walking ? 1 : 0, 9, dt)
-      if (walking) {
-        const step = Math.min(d, dt * (0.74 + index * 0.045))
-        root.position.x += (dx / d) * step
-        root.position.z += (dz / d) * step
-        stride += step * 5.65
-      } else if ((wait -= dt) <= 0) {
-        stop = (stop + 1) % route.length
-        wait = route[stop]![3]
-      }
-      const swing = Math.sin(stride) * speed
-      body.position.y = 0.026 * Math.abs(swing)
-      head.rotation.y = (1 - speed) * Math.sin(wait * 1.65) * 0.26
-      head.rotation.x = (1 - speed) * 0.16
-      for (let i = 0; i < 2; i++) {
-        const f = i === 0 ? swing : -swing
-        legs[i]!.rotation.x = f * 0.39
-        knees[i]!.rotation.x = Math.max(0, -f) * 0.29
-        arms[i]!.rotation.x = -0.31 * f - (i === 1 ? 0.34 * (1 - speed) : 0)
-      }
+    const scratchPos = { x: 0, z: 0 }
+
+    const state: ActorState = {
+      worldX: start[0],
+      worldZ: start[1],
+      active: false,
+      step(dt, camera, room, obstacles, peers) {
+        zone.visible = !!room
+        state.active = !!room
+        if (!room) return
+        zone.position.set(room.x, 0, room.z)
+
+        // Generate a room-aware target near generated racks or fallback base route.
+        const currentStop = route[stop]!
+        let tx = currentStop[0],
+          tz = currentStop[1],
+          look = currentStop[2]
+        const rackTarget = room.racks[stop % room.racks.length]
+        if (rackTarget && stop % 2 === 0) {
+          const standDist = 1.45
+          tx = T.MathUtils.clamp(rackTarget.x + Math.sin(rackTarget.angle) * standDist, -3.5, 3.5)
+          tz = T.MathUtils.clamp(rackTarget.z + Math.cos(rackTarget.angle) * standDist, -4.6, 4.6)
+          look = rackTarget.angle + Math.PI
+        }
+
+        const dx = tx - root.position.x,
+          dz = tz - root.position.z,
+          d = Math.hypot(dx, dz)
+        const wx = room.x + root.position.x,
+          wz = room.z + root.position.z
+        const camDx = wx - camera.x,
+          camDz = wz - camera.z,
+          camDist = Math.hypot(camDx, camDz)
+
+        // Close-range camera avoidance: smoothly step aside before hiding if very close.
+        root.visible = camDist > 0.92
+        let avoidX = 0,
+          avoidZ = 0
+        if (camDist > 0.01 && camDist < 1.85) {
+          const push = ((1.85 - camDist) / 1.85) * 0.95
+          avoidX += (camDx / camDist) * push
+          avoidZ += (camDz / camDist) * push
+        }
+        // Shopper-to-shopper separation so actors never walk through each other.
+        for (const peer of peers) {
+          if (peer === state || !peer.active) continue
+          const pdx = wx - peer.worldX
+          const pdz = wz - peer.worldZ
+          const pd = Math.hypot(pdx, pdz)
+          if (pd > 0.01 && pd < 1.15) {
+            const sep = ((1.15 - pd) / 1.15) * 0.85
+            avoidX += (pdx / pd) * sep
+            avoidZ += (pdz / pd) * sep
+          }
+        }
+
+        const walking = d > 0.06 || Math.hypot(avoidX, avoidZ) > 0.12
+        const moveRate = 0.72 + index * 0.05
+        let vx = 0,
+          vz = 0
+        if (d > 0.06) {
+          vx += (dx / d) * moveRate
+          vz += (dz / d) * moveRate
+        }
+        vx += avoidX
+        vz += avoidZ
+
+        const vLen = Math.hypot(vx, vz)
+        if (vLen > moveRate) {
+          vx = (vx / vLen) * moveRate
+          vz = (vz / vLen) * moveRate
+        }
+
+        const goal = walking && vLen > 0.05 ? Math.atan2(vx, vz) : look
+        const turn = goal - root.rotation.y
+        root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5)
+        speed = T.MathUtils.damp(speed, walking ? 1 : 0, 9, dt)
+
+        if (walking && dt > 0) {
+          const stepDist = Math.hypot(vx * dt, vz * dt)
+          scratchPos.x = room.x + root.position.x + vx * dt
+          scratchPos.z = room.z + root.position.z + vz * dt
+          resolveShopperPosition(scratchPos, obstacles, 0.45)
+          root.position.x = T.MathUtils.clamp(scratchPos.x - room.x, -4.1, 4.1)
+          root.position.z = T.MathUtils.clamp(scratchPos.z - room.z, -5.1, 5.1)
+          stride += stepDist * 5.65
+        } else if ((wait -= dt) <= 0) {
+          stop = (stop + 1) % route.length
+          wait = route[stop]![3] + ((index * 0.5) % 1.4)
+          inspectMode = !inspectMode
+        }
+
+        state.worldX = room.x + root.position.x
+        state.worldZ = room.z + root.position.z
+
+        browsePhase += dt
+        const swing = Math.sin(stride) * speed
+        body.position.y = 0.026 * Math.abs(swing)
+        // Varied browsing behavior: scan shelves side-to-side or tilt head to inspect a tape.
+        head.rotation.y = (1 - speed) * Math.sin(browsePhase * (inspectMode ? 1.1 : 1.8)) * 0.3
+        head.rotation.x = (1 - speed) * (inspectMode ? 0.28 : Math.sin(browsePhase * 0.8) * 0.14 + 0.08)
+        for (let i = 0; i < 2; i++) {
+          const f = i === 0 ? swing : -swing
+          legs[i]!.rotation.x = f * 0.39
+          knees[i]!.rotation.x = Math.max(0, -f) * 0.29
+          const inspectLift = i === 1 ? (inspectMode ? 0.52 : 0.32) * (1 - speed) : 0
+          arms[i]!.rotation.x = -0.31 * f - inspectLift
+        }
+      },
     }
+    return state
   }
+
   const actors = routes.map(person)
-  return (dt: number, camera: T.Vector3, show: boolean) => {
+  return (
+    dt: number,
+    camera: T.Vector3,
+    show: boolean,
+    rooms: Room[],
+    center: number,
+    count: number,
+    obstacles: ShopperObstacle[] = [],
+  ) => {
     people.visible = show
-    if (show) actors.forEach((step) => step(dt, camera))
+    if (!show) return
+    actors.forEach((actor, i) => {
+      // Keep one actor in each adjacent aisle, recycling only the distant one.
+      const index = count === 1 ? 0 : center - 1 + ((((i - center + 1) % 3) + 3) % 3)
+      actor.step(dt, camera, index >= 0 && index < count ? rooms[index] : undefined, obstacles, actors)
+    })
   }
 }

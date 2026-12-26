@@ -42,13 +42,13 @@ Help different people find something to watch and control what is remembered. Se
 
 ## Phase 5 — Store atmosphere and accessibility
 
-Expand the store experience while keeping the catalog easy to browse without movement.
+Expand the store experience while keeping the catalog easy to browse without movement. See the [Phase 5 atmosphere and accessibility notes](phase-5-atmosphere-accessibility.md) and tracker [#7](https://github.com/ss44/aisle-95/issues/7).
 
-- [ ] Route shoppers around generated shelves and each other, vary browsing behavior and improve close-range camera avoidance.
-- [ ] Add optional clerk interactions, themed displays, checkout details and original ambient effects with mute and volume controls.
-- [ ] Add a non-3D catalog toggle, gamepad support, configurable look sensitivity, larger labels, focus indicators and accessible movement instructions.
-- [ ] Test keyboard-only browsing, screen readers, contrast, reduced motion, long titles, translated metadata and right-to-left text.
-- [ ] Evaluate optional shared browsing with explicit invites and no exposure of another visitor’s Plex credentials or inaccessible titles.
+- [x] Route shoppers around generated shelves and each other, vary browsing behavior and improve close-range camera avoidance.
+- [x] Add optional clerk interactions, themed displays, checkout details and original ambient effects with mute and volume controls.
+- [x] Add a non-3D catalog toggle, gamepad support, configurable look sensitivity, larger labels, focus indicators and accessible movement instructions.
+- [x] Test keyboard-only browsing, screen readers, contrast, reduced motion, long titles, translated metadata and right-to-left text.
+- [x] Evaluate optional shared browsing with explicit invites and no exposure of another visitor’s Plex credentials or inaccessible titles.
 
 **Acceptance** Browsing, inspection and handoff work without walking or audio. Motion and sound settings are independently controllable.
 

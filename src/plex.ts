@@ -328,7 +328,10 @@ export async function switchHomeUser(
     res = await request(url, signal, token, { method: 'POST', timeout: 12000 })
   } catch (err) {
     signal.throwIfAborted()
-    if (err instanceof PlexError && (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 422))
+    if (
+      err instanceof PlexError &&
+      (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 422)
+    )
       throw new PlexError('Incorrect PIN or profile switch denied. Please try again.', err.status)
     throw err
   }
@@ -608,7 +611,9 @@ function movie(m: Metadata, index: number, connection: Connection, section: Sect
   const rawRating = Number(m.audienceRating ?? m.rating)
   const ratingScore = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : undefined
   const collections = Array.isArray(m.Collection)
-    ? m.Collection.map((c) => c.tag).filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    ? m.Collection.map((c) => c.tag).filter(
+        (t): t is string => typeof t === 'string' && t.trim().length > 0,
+      )
     : undefined
   return {
     ...video(m, connection),

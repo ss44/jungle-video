@@ -450,6 +450,7 @@ h1 {
   #count,
   #controls,
   #screen,
+  #viewMode,
   #plex svg {
     display: none;
   }
@@ -1295,4 +1296,244 @@ h1 {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.03em;
+}
+.list-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#shareInvite {
+  color: var(--gold);
+  font-size: 14px;
+  padding: 6px 0;
+}
+#inviteOutput {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #162447;
+  color: #dce7ff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#teleport,
+#askClerk {
+  position: absolute;
+  bottom: 34px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: var(--line);
+  background: var(--glass);
+}
+#teleport {
+  left: 32px;
+}
+#askClerk {
+  right: 88px;
+}
+#teleport svg,
+#askClerk svg,
+#destinations b {
+  color: var(--gold);
+}
+#teleport:hover,
+#askClerk:hover,
+#destinations button:hover {
+  background: #26375a;
+}
+.no-webgl #teleport,
+.no-webgl #askClerk,
+.catalog-mode #world,
+.catalog-mode #teleport,
+.catalog-mode #askClerk,
+.catalog-mode #people,
+.catalog-mode #controls,
+.catalog-mode #touchControls,
+.catalog-mode #aisles {
+  display: none;
+}
+#travel {
+  width: min(94vw, 580px);
+  padding: 20px;
+}
+#travel canvas,
+#destination {
+  width: 100%;
+  border: var(--line);
+  border-radius: 10px;
+  margin-top: 16px;
+  display: block;
+}
+#destination {
+  font: inherit;
+  color: white;
+  background: #091631;
+  padding: 12px;
+}
+#destinations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+#destinations button {
+  background: #19294b;
+  border: var(--line);
+  border-radius: 8px;
+  min-height: 45px;
+  padding: 6px 14px;
+  text-align: left;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+#destinations b {
+  font: 20px Anton;
+  min-width: 16px;
+}
+#destinations button:first-child {
+  grid-column: 1 / -1;
+}
+#clerkDialog {
+  width: min(94vw, 460px);
+}
+#clerkQuote {
+  margin: 16px 0 20px;
+  color: #e4ecff;
+  line-height: 1.5;
+  font-size: 17px;
+}
+.clerk-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#clerkInspect {
+  background: var(--gold);
+  color: #10192d;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-weight: 700;
+}
+#clerkAnother {
+  background: #192745;
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+#settings {
+  width: min(94vw, 560px);
+}
+.settings-grid {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+}
+.settings-grid section {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff24;
+}
+.settings-grid section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.settings-grid h2 {
+  margin: 0;
+  font: 600 15px Barlow;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.range-row {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: #dce4f5;
+}
+.range-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold);
+}
+.help-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: #cfd9ee;
+  line-height: 1.45;
+}
+body.large-labels {
+  font-size: 19px;
+}
+body.large-labels nav button,
+body.large-labels #teleport,
+body.large-labels #askClerk,
+body.large-labels #people {
+  height: 54px;
+  min-width: 54px;
+  font-size: 18px;
+}
+body.large-labels #results button {
+  font-size: 18px;
+}
+body.high-contrast {
+  --line: 2px solid #ffe066;
+  --glass: rgba(5, 10, 24, 0.96);
+}
+body.high-contrast :focus-visible {
+  outline: 4px solid #fff !important;
+  outline-offset: 3px;
+}
+body.reduced-motion #case,
+body.reduced-motion #accountProgress:indeterminate,
+body.reduced-motion #loading progress:indeterminate {
+  transition: none !important;
+  animation: none !important;
+}
+@media (max-width: 930px), (pointer: coarse) {
+  #teleport {
+    bottom: auto;
+    top: 92px;
+    left: 16px;
+  }
+  #teleport kbd {
+    display: none;
+  }
+  #askClerk span {
+    display: none;
+  }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  #teleport {
+    top: 65px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  #askClerk {
+    bottom: auto;
+    top: 65px;
+    right: 60px;
+    height: 38px;
+    padding: 0 10px;
+  }
+  #aisles {
+    right: 106px;
+  }
+  #travel {
+    padding: 14px;
+  }
+  #destinations button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 420px) {
+  #store:has(#aisles:not([hidden])) #teleport span {
+    display: none;
+  }
+  #destinations:has(button:nth-child(3):last-child) {
+    grid-template-columns: 1fr;
+  }
 }

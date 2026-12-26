@@ -69,59 +69,359 @@ export function normalizeGuid(raw: string): string | undefined {
 // Bundled offline popularity ranks so the Most Popular tab works offline and
 // in the portable single-file build even when /discovery.json is unreachable.
 const bundledPopularMovies: PopularEntry[] = [
-  { rank: 1, title: 'Dune: Part Two', year: '2024', mediaType: 'movie', guids: ['imdb://tt15239678', 'tmdb://693134'] },
-  { rank: 2, title: 'Oppenheimer', year: '2023', mediaType: 'movie', guids: ['imdb://tt15398776', 'tmdb://872585'] },
-  { rank: 3, title: 'Sinners', year: '2025', mediaType: 'movie', guids: ['imdb://tt31193180', 'tmdb://1233413'] },
-  { rank: 4, title: 'The Wild Robot', year: '2024', mediaType: 'movie', guids: ['imdb://tt29623480', 'tmdb://1184918'] },
-  { rank: 5, title: 'Anora', year: '2024', mediaType: 'movie', guids: ['imdb://tt28607951', 'tmdb://1064213'] },
-  { rank: 6, title: 'Conclave', year: '2024', mediaType: 'movie', guids: ['imdb://tt20215234', 'tmdb://974576'] },
-  { rank: 7, title: 'Furiosa: A Mad Max Saga', year: '2024', mediaType: 'movie', guids: ['imdb://tt12037194', 'tmdb://786892'] },
-  { rank: 8, title: 'The Substance', year: '2024', mediaType: 'movie', guids: ['imdb://tt17526714', 'tmdb://933260'] },
-  { rank: 9, title: 'Inside Out 2', year: '2024', mediaType: 'movie', guids: ['imdb://tt22022452', 'tmdb://1022789'] },
-  { rank: 10, title: 'Spider-Man: Across the Spider-Verse', year: '2023', mediaType: 'movie', guids: ['imdb://tt9362722', 'tmdb://569094'] },
-  { rank: 11, title: 'Interstellar', year: '2014', mediaType: 'movie', guids: ['imdb://tt0816692', 'tmdb://157336'] },
-  { rank: 12, title: 'The Dark Knight', year: '2008', mediaType: 'movie', guids: ['imdb://tt0468569', 'tmdb://155'] },
-  { rank: 13, title: 'The Matrix', year: '1999', mediaType: 'movie', guids: ['imdb://tt0133093', 'tmdb://603'] },
-  { rank: 14, title: 'Jurassic Park', year: '1993', mediaType: 'movie', guids: ['imdb://tt0107290', 'tmdb://329'] },
-  { rank: 15, title: 'Pulp Fiction', year: '1994', mediaType: 'movie', guids: ['imdb://tt0110912', 'tmdb://680'] },
-  { rank: 16, title: 'Parasite', year: '2019', mediaType: 'movie', guids: ['imdb://tt6751668', 'tmdb://496243'] },
-  { rank: 17, title: 'Everything Everywhere All at Once', year: '2022', mediaType: 'movie', guids: ['imdb://tt6710474', 'tmdb://545611'] },
-  { rank: 18, title: 'Nosferatu', year: '2024', mediaType: 'movie', guids: ['imdb://tt5040012', 'tmdb://426063'] },
-  { rank: 19, title: 'The Brutalist', year: '2024', mediaType: 'movie', guids: ['imdb://tt8999762', 'tmdb://549509'] },
-  { rank: 20, title: 'Alien: Romulus', year: '2024', mediaType: 'movie', guids: ['imdb://tt18412256', 'tmdb://945961'] },
-  { rank: 21, title: 'Top Gun: Maverick', year: '2022', mediaType: 'movie', guids: ['imdb://tt1745960', 'tmdb://361743'] },
-  { rank: 22, title: 'Inception', year: '2010', mediaType: 'movie', guids: ['imdb://tt1375666', 'tmdb://27205'] },
-  { rank: 23, title: 'Blade Runner 2049', year: '2017', mediaType: 'movie', guids: ['imdb://tt1856101', 'tmdb://335984'] },
-  { rank: 24, title: 'Mad Max: Fury Road', year: '2015', mediaType: 'movie', guids: ['imdb://tt1392190', 'tmdb://76341'] },
-  { rank: 25, title: 'Poor Things', year: '2023', mediaType: 'movie', guids: ['imdb://tt14230458', 'tmdb://792307'] },
-  { rank: 26, title: 'The Shawshank Redemption', year: '1994', mediaType: 'movie', guids: ['imdb://tt0111161', 'tmdb://278'] },
-  { rank: 27, title: 'Back to the Future', year: '1985', mediaType: 'movie', guids: ['imdb://tt0088763', 'tmdb://105'] },
-  { rank: 28, title: 'Terminator 2: Judgment Day', year: '1991', mediaType: 'movie', guids: ['imdb://tt0103064', 'tmdb://280'] },
-  { rank: 29, title: 'Heat', year: '1995', mediaType: 'movie', guids: ['imdb://tt0113277', 'tmdb://949'] },
-  { rank: 30, title: 'Toy Story', year: '1995', mediaType: 'movie', guids: ['imdb://tt0114709', 'tmdb://862'] },
+  {
+    rank: 1,
+    title: 'Dune: Part Two',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt15239678', 'tmdb://693134'],
+  },
+  {
+    rank: 2,
+    title: 'Oppenheimer',
+    year: '2023',
+    mediaType: 'movie',
+    guids: ['imdb://tt15398776', 'tmdb://872585'],
+  },
+  {
+    rank: 3,
+    title: 'Sinners',
+    year: '2025',
+    mediaType: 'movie',
+    guids: ['imdb://tt31193180', 'tmdb://1233413'],
+  },
+  {
+    rank: 4,
+    title: 'The Wild Robot',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt29623480', 'tmdb://1184918'],
+  },
+  {
+    rank: 5,
+    title: 'Anora',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt28607951', 'tmdb://1064213'],
+  },
+  {
+    rank: 6,
+    title: 'Conclave',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt20215234', 'tmdb://974576'],
+  },
+  {
+    rank: 7,
+    title: 'Furiosa: A Mad Max Saga',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt12037194', 'tmdb://786892'],
+  },
+  {
+    rank: 8,
+    title: 'The Substance',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt17526714', 'tmdb://933260'],
+  },
+  {
+    rank: 9,
+    title: 'Inside Out 2',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt22022452', 'tmdb://1022789'],
+  },
+  {
+    rank: 10,
+    title: 'Spider-Man: Across the Spider-Verse',
+    year: '2023',
+    mediaType: 'movie',
+    guids: ['imdb://tt9362722', 'tmdb://569094'],
+  },
+  {
+    rank: 11,
+    title: 'Interstellar',
+    year: '2014',
+    mediaType: 'movie',
+    guids: ['imdb://tt0816692', 'tmdb://157336'],
+  },
+  {
+    rank: 12,
+    title: 'The Dark Knight',
+    year: '2008',
+    mediaType: 'movie',
+    guids: ['imdb://tt0468569', 'tmdb://155'],
+  },
+  {
+    rank: 13,
+    title: 'The Matrix',
+    year: '1999',
+    mediaType: 'movie',
+    guids: ['imdb://tt0133093', 'tmdb://603'],
+  },
+  {
+    rank: 14,
+    title: 'Jurassic Park',
+    year: '1993',
+    mediaType: 'movie',
+    guids: ['imdb://tt0107290', 'tmdb://329'],
+  },
+  {
+    rank: 15,
+    title: 'Pulp Fiction',
+    year: '1994',
+    mediaType: 'movie',
+    guids: ['imdb://tt0110912', 'tmdb://680'],
+  },
+  {
+    rank: 16,
+    title: 'Parasite',
+    year: '2019',
+    mediaType: 'movie',
+    guids: ['imdb://tt6751668', 'tmdb://496243'],
+  },
+  {
+    rank: 17,
+    title: 'Everything Everywhere All at Once',
+    year: '2022',
+    mediaType: 'movie',
+    guids: ['imdb://tt6710474', 'tmdb://545611'],
+  },
+  {
+    rank: 18,
+    title: 'Nosferatu',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt5040012', 'tmdb://426063'],
+  },
+  {
+    rank: 19,
+    title: 'The Brutalist',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt8999762', 'tmdb://549509'],
+  },
+  {
+    rank: 20,
+    title: 'Alien: Romulus',
+    year: '2024',
+    mediaType: 'movie',
+    guids: ['imdb://tt18412256', 'tmdb://945961'],
+  },
+  {
+    rank: 21,
+    title: 'Top Gun: Maverick',
+    year: '2022',
+    mediaType: 'movie',
+    guids: ['imdb://tt1745960', 'tmdb://361743'],
+  },
+  {
+    rank: 22,
+    title: 'Inception',
+    year: '2010',
+    mediaType: 'movie',
+    guids: ['imdb://tt1375666', 'tmdb://27205'],
+  },
+  {
+    rank: 23,
+    title: 'Blade Runner 2049',
+    year: '2017',
+    mediaType: 'movie',
+    guids: ['imdb://tt1856101', 'tmdb://335984'],
+  },
+  {
+    rank: 24,
+    title: 'Mad Max: Fury Road',
+    year: '2015',
+    mediaType: 'movie',
+    guids: ['imdb://tt1392190', 'tmdb://76341'],
+  },
+  {
+    rank: 25,
+    title: 'Poor Things',
+    year: '2023',
+    mediaType: 'movie',
+    guids: ['imdb://tt14230458', 'tmdb://792307'],
+  },
+  {
+    rank: 26,
+    title: 'The Shawshank Redemption',
+    year: '1994',
+    mediaType: 'movie',
+    guids: ['imdb://tt0111161', 'tmdb://278'],
+  },
+  {
+    rank: 27,
+    title: 'Back to the Future',
+    year: '1985',
+    mediaType: 'movie',
+    guids: ['imdb://tt0088763', 'tmdb://105'],
+  },
+  {
+    rank: 28,
+    title: 'Terminator 2: Judgment Day',
+    year: '1991',
+    mediaType: 'movie',
+    guids: ['imdb://tt0103064', 'tmdb://280'],
+  },
+  {
+    rank: 29,
+    title: 'Heat',
+    year: '1995',
+    mediaType: 'movie',
+    guids: ['imdb://tt0113277', 'tmdb://949'],
+  },
+  {
+    rank: 30,
+    title: 'Toy Story',
+    year: '1995',
+    mediaType: 'movie',
+    guids: ['imdb://tt0114709', 'tmdb://862'],
+  },
 ]
 
 const bundledPopularShows: PopularEntry[] = [
-  { rank: 1, title: 'Severance', year: '2022', mediaType: 'show', guids: ['imdb://tt11280740', 'tmdb://95396', 'tvdb://371980'] },
-  { rank: 2, title: 'The Last of Us', year: '2023', mediaType: 'show', guids: ['imdb://tt3581920', 'tmdb://100088', 'tvdb://392256'] },
-  { rank: 3, title: 'Andor', year: '2022', mediaType: 'show', guids: ['imdb://tt9253284', 'tmdb://83867', 'tvdb://393189'] },
-  { rank: 4, title: 'The Bear', year: '2022', mediaType: 'show', guids: ['imdb://tt14452776', 'tmdb://136315', 'tvdb://403294'] },
-  { rank: 5, title: 'Shōgun', year: '2024', mediaType: 'show', guids: ['imdb://tt2788316', 'tmdb://126308', 'tvdb://392080'] },
-  { rank: 6, title: 'Fallout', year: '2024', mediaType: 'show', guids: ['imdb://tt12637874', 'tmdb://106379', 'tvdb://384820'] },
-  { rank: 7, title: 'The White Lotus', year: '2021', mediaType: 'show', guids: ['imdb://tt13406094', 'tmdb://111803', 'tvdb://390430'] },
-  { rank: 8, title: 'Silo', year: '2023', mediaType: 'show', guids: ['imdb://tt14688458', 'tmdb://125988', 'tvdb://403245'] },
-  { rank: 9, title: 'Slow Horses', year: '2022', mediaType: 'show', guids: ['imdb://tt5875444', 'tmdb://95480', 'tvdb://372462'] },
-  { rank: 10, title: 'Arcane', year: '2021', mediaType: 'show', guids: ['imdb://tt11126994', 'tmdb://94605', 'tvdb://371028'] },
-  { rank: 11, title: 'Breaking Bad', year: '2008', mediaType: 'show', guids: ['imdb://tt0903747', 'tmdb://1396', 'tvdb://81189'] },
-  { rank: 12, title: 'Better Call Saul', year: '2015', mediaType: 'show', guids: ['imdb://tt3032476', 'tmdb://60059', 'tvdb://273181'] },
-  { rank: 13, title: 'The Pitt', year: '2025', mediaType: 'show', guids: ['imdb://tt31938062', 'tmdb://250307', 'tvdb://448002'] },
-  { rank: 14, title: 'The Studio', year: '2025', mediaType: 'show', guids: ['imdb://tt23649128', 'tmdb://247767', 'tvdb://439344'] },
-  { rank: 15, title: 'Stranger Things', year: '2016', mediaType: 'show', guids: ['imdb://tt4574334', 'tmdb://66732', 'tvdb://305288'] },
-  { rank: 16, title: 'The Penguin', year: '2024', mediaType: 'show', guids: ['imdb://tt15435876', 'tmdb://194764', 'tvdb://418020'] },
-  { rank: 17, title: 'Succession', year: '2018', mediaType: 'show', guids: ['imdb://tt7660850', 'tmdb://76331', 'tvdb://338186'] },
-  { rank: 18, title: 'Dark', year: '2017', mediaType: 'show', guids: ['imdb://tt5753856', 'tmdb://70523', 'tvdb://334824'] },
-  { rank: 19, title: 'Twin Peaks', year: '1990', mediaType: 'show', guids: ['imdb://tt0098936', 'tmdb://1920', 'tvdb://70533'] },
-  { rank: 20, title: 'The X-Files', year: '1993', mediaType: 'show', guids: ['imdb://tt0106179', 'tmdb://4087', 'tvdb://77398'] },
+  {
+    rank: 1,
+    title: 'Severance',
+    year: '2022',
+    mediaType: 'show',
+    guids: ['imdb://tt11280740', 'tmdb://95396', 'tvdb://371980'],
+  },
+  {
+    rank: 2,
+    title: 'The Last of Us',
+    year: '2023',
+    mediaType: 'show',
+    guids: ['imdb://tt3581920', 'tmdb://100088', 'tvdb://392256'],
+  },
+  {
+    rank: 3,
+    title: 'Andor',
+    year: '2022',
+    mediaType: 'show',
+    guids: ['imdb://tt9253284', 'tmdb://83867', 'tvdb://393189'],
+  },
+  {
+    rank: 4,
+    title: 'The Bear',
+    year: '2022',
+    mediaType: 'show',
+    guids: ['imdb://tt14452776', 'tmdb://136315', 'tvdb://403294'],
+  },
+  {
+    rank: 5,
+    title: 'Shōgun',
+    year: '2024',
+    mediaType: 'show',
+    guids: ['imdb://tt2788316', 'tmdb://126308', 'tvdb://392080'],
+  },
+  {
+    rank: 6,
+    title: 'Fallout',
+    year: '2024',
+    mediaType: 'show',
+    guids: ['imdb://tt12637874', 'tmdb://106379', 'tvdb://384820'],
+  },
+  {
+    rank: 7,
+    title: 'The White Lotus',
+    year: '2021',
+    mediaType: 'show',
+    guids: ['imdb://tt13406094', 'tmdb://111803', 'tvdb://390430'],
+  },
+  {
+    rank: 8,
+    title: 'Silo',
+    year: '2023',
+    mediaType: 'show',
+    guids: ['imdb://tt14688458', 'tmdb://125988', 'tvdb://403245'],
+  },
+  {
+    rank: 9,
+    title: 'Slow Horses',
+    year: '2022',
+    mediaType: 'show',
+    guids: ['imdb://tt5875444', 'tmdb://95480', 'tvdb://372462'],
+  },
+  {
+    rank: 10,
+    title: 'Arcane',
+    year: '2021',
+    mediaType: 'show',
+    guids: ['imdb://tt11126994', 'tmdb://94605', 'tvdb://371028'],
+  },
+  {
+    rank: 11,
+    title: 'Breaking Bad',
+    year: '2008',
+    mediaType: 'show',
+    guids: ['imdb://tt0903747', 'tmdb://1396', 'tvdb://81189'],
+  },
+  {
+    rank: 12,
+    title: 'Better Call Saul',
+    year: '2015',
+    mediaType: 'show',
+    guids: ['imdb://tt3032476', 'tmdb://60059', 'tvdb://273181'],
+  },
+  {
+    rank: 13,
+    title: 'The Pitt',
+    year: '2025',
+    mediaType: 'show',
+    guids: ['imdb://tt31938062', 'tmdb://250307', 'tvdb://448002'],
+  },
+  {
+    rank: 14,
+    title: 'The Studio',
+    year: '2025',
+    mediaType: 'show',
+    guids: ['imdb://tt23649128', 'tmdb://247767', 'tvdb://439344'],
+  },
+  {
+    rank: 15,
+    title: 'Stranger Things',
+    year: '2016',
+    mediaType: 'show',
+    guids: ['imdb://tt4574334', 'tmdb://66732', 'tvdb://305288'],
+  },
+  {
+    rank: 16,
+    title: 'The Penguin',
+    year: '2024',
+    mediaType: 'show',
+    guids: ['imdb://tt15435876', 'tmdb://194764', 'tvdb://418020'],
+  },
+  {
+    rank: 17,
+    title: 'Succession',
+    year: '2018',
+    mediaType: 'show',
+    guids: ['imdb://tt7660850', 'tmdb://76331', 'tvdb://338186'],
+  },
+  {
+    rank: 18,
+    title: 'Dark',
+    year: '2017',
+    mediaType: 'show',
+    guids: ['imdb://tt5753856', 'tmdb://70523', 'tvdb://334824'],
+  },
+  {
+    rank: 19,
+    title: 'Twin Peaks',
+    year: '1990',
+    mediaType: 'show',
+    guids: ['imdb://tt0098936', 'tmdb://1920', 'tvdb://70533'],
+  },
+  {
+    rank: 20,
+    title: 'The X-Files',
+    year: '1993',
+    mediaType: 'show',
+    guids: ['imdb://tt0106179', 'tmdb://4087', 'tvdb://77398'],
+  },
 ]
 
 let liveSnapshot: DiscoverySnapshot | undefined
@@ -130,7 +430,10 @@ function safePosterUrl(url: unknown): string | undefined {
   if (typeof url !== 'string' || !url) return undefined
   try {
     const parsed = new URL(url, location.href)
-    if (parsed.protocol === 'https:' || (parsed.origin === location.origin && parsed.protocol === 'http:')) {
+    if (
+      parsed.protocol === 'https:' ||
+      (parsed.origin === location.origin && parsed.protocol === 'http:')
+    ) {
       return parsed.href
     }
   } catch {
@@ -145,7 +448,9 @@ function parseEntry(raw: unknown, fallbackRank: number): PopularEntry | undefine
   if (typeof row.title !== 'string' || !row.title.trim()) return undefined
   const mediaType = row.mediaType === 'show' ? 'show' : 'movie'
   const guids = Array.isArray(row.guids)
-    ? row.guids.map((g) => (typeof g === 'string' ? normalizeGuid(g) : undefined)).filter((g): g is string => !!g)
+    ? row.guids
+        .map((g) => (typeof g === 'string' ? normalizeGuid(g) : undefined))
+        .filter((g): g is string => !!g)
     : []
   const rank =
     typeof row.rank === 'number' && Number.isFinite(row.rank) && row.rank > 0
@@ -165,7 +470,9 @@ function parseTitle(raw: unknown, id: number, category: DiscoveryKind): Discover
   const row = raw as Record<string, unknown>
   if (typeof row.title !== 'string' || !row.title.trim()) return undefined
   const guids = Array.isArray(row.guids)
-    ? row.guids.map((g) => (typeof g === 'string' ? normalizeGuid(g) : undefined)).filter((g): g is string => !!g)
+    ? row.guids
+        .map((g) => (typeof g === 'string' ? normalizeGuid(g) : undefined))
+        .filter((g): g is string => !!g)
     : []
   const title = row.title.trim()
   const year = typeof row.year === 'string' || typeof row.year === 'number' ? String(row.year) : ''
@@ -173,7 +480,7 @@ function parseTitle(raw: unknown, id: number, category: DiscoveryKind): Discover
   const stableId =
     typeof row.stableId === 'string' && row.stableId.trim()
       ? row.stableId.trim()
-      : guids[0] ?? `${category}:${mediaType}:${normalizeTitle(title)}:${year}`
+      : (guids[0] ?? `${category}:${mediaType}:${normalizeTitle(title)}:${year}`)
   return {
     id,
     stableId,
@@ -181,10 +488,18 @@ function parseTitle(raw: unknown, id: number, category: DiscoveryKind): Discover
     category,
     title,
     year,
-    genre: typeof row.genre === 'string' && row.genre.trim() ? row.genre.trim() : mediaType === 'show' ? 'TV' : 'Movie',
+    genre:
+      typeof row.genre === 'string' && row.genre.trim()
+        ? row.genre.trim()
+        : mediaType === 'show'
+          ? 'TV'
+          : 'Movie',
     runtime: typeof row.runtime === 'string' ? row.runtime.trim() : '',
     rating: typeof row.rating === 'string' ? row.rating.trim() : '',
-    summary: typeof row.summary === 'string' && row.summary.trim() ? row.summary.trim() : 'No synopsis available.',
+    summary:
+      typeof row.summary === 'string' && row.summary.trim()
+        ? row.summary.trim()
+        : 'No synopsis available.',
     network: typeof row.network === 'string' && row.network.trim() ? row.network.trim() : undefined,
     releaseWindow:
       typeof row.releaseWindow === 'string' && row.releaseWindow.trim()
@@ -219,14 +534,10 @@ export function parseDiscoverySnapshot(data: unknown): DiscoverySnapshot | undef
     }
   }
   const popularMovies = Array.isArray(obj.popularMovies)
-    ? obj.popularMovies
-        .map((row, idx) => parseEntry(row, idx + 1))
-        .filter((e): e is PopularEntry => !!e)
+    ? obj.popularMovies.map((row, idx) => parseEntry(row, idx + 1)).filter((e): e is PopularEntry => !!e)
     : []
   const popularShows = Array.isArray(obj.popularShows)
-    ? obj.popularShows
-        .map((row, idx) => parseEntry(row, idx + 1))
-        .filter((e): e is PopularEntry => !!e)
+    ? obj.popularShows.map((row, idx) => parseEntry(row, idx + 1)).filter((e): e is PopularEntry => !!e)
     : []
   if (!trending.length && !comingSoon.length && !popularMovies.length && !popularShows.length)
     return undefined
@@ -240,10 +551,15 @@ export function parseDiscoverySnapshot(data: unknown): DiscoverySnapshot | undef
   }
 }
 
-export async function loadDiscoverySnapshot(signal?: AbortSignal): Promise<DiscoverySnapshot | undefined> {
+export async function loadDiscoverySnapshot(
+  signal?: AbortSignal,
+): Promise<DiscoverySnapshot | undefined> {
   if (liveSnapshot) return liveSnapshot
   // Never attempt network fetches from portable offline file:// builds.
-  if (typeof location === 'undefined' || (location.protocol !== 'http:' && location.protocol !== 'https:'))
+  if (
+    typeof location === 'undefined' ||
+    (location.protocol !== 'http:' && location.protocol !== 'https:')
+  )
     return undefined
   try {
     const timeout = AbortSignal.timeout(4500)

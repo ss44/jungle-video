@@ -281,9 +281,7 @@ export function cachedCatalog(connection: Connection, accountId?: string): PlexM
         typeof lastViewedAt === 'number' && Number.isFinite(lastViewedAt) ? lastViewedAt : undefined,
       ratingScore:
         typeof ratingScore === 'number' && Number.isFinite(ratingScore) ? ratingScore : undefined,
-      guids: Array.isArray(guids)
-        ? guids.filter((g): g is string => typeof g === 'string')
-        : undefined,
+      guids: Array.isArray(guids) ? guids.filter((g): g is string => typeof g === 'string') : undefined,
       collections: Array.isArray(collections)
         ? collections.filter((c): c is string => typeof c === 'string')
         : undefined,

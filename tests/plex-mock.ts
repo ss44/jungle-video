@@ -38,8 +38,7 @@ async function mock(page: Page, resources: unknown[] = devices, singleLibrary = 
       })
     if (url.origin === new URL(start).origin && url.pathname === '/')
       return route.fulfill({ path: 'dist/index.html', contentType: 'text/html' })
-    if (url.origin === new URL(start).origin && url.pathname === '/discovery.json')
-      return route.abort()
+    if (url.origin === new URL(start).origin && url.pathname === '/discovery.json') return route.abort()
     const path = url.pathname
     const token = route.request().headers()['x-plex-token']
     requests.push({ host: url.host, path: path + url.search, token })

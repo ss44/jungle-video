@@ -77,7 +77,10 @@ export function setupAccount(
   let importing: AbortController | undefined
   const locations = new Map<string, Map<string, number>>()
   const lists = new Map<string, Set<string>>()
-  const memoryPrefs = new Map<string, { sign?: string; disabledSections?: string[]; saveList?: boolean }>()
+  const memoryPrefs = new Map<
+    string,
+    { sign?: string; disabledSections?: string[]; saveList?: boolean }
+  >()
   const refresh = el<HTMLButtonElement>('#refresh')
   const stock = el('#stockStatus')
 
@@ -247,7 +250,9 @@ export function setupAccount(
     const serverId = conn.server.clientIdentifier
     const accountId = activeUser?.uuid
     const stored =
-      (keep ? loadServerPrefs(serverId, accountId) : undefined) ?? memoryPrefs.get(scopeKey(serverId)) ?? {}
+      (keep ? loadServerPrefs(serverId, accountId) : undefined) ??
+      memoryPrefs.get(scopeKey(serverId)) ??
+      {}
     customSignInput.value = stored.sign ?? coll.branding?.sign ?? ''
     customSignInput.placeholder = conn.server.name || 'Be Kind, Rewind'
     optInSaveList.checked = coll.saveList ?? keep
@@ -385,7 +390,9 @@ export function setupAccount(
           if (switched.user.restricted) {
             forget()
             keep = false
-            warn(`Switched to restricted profile ${switched.user.title}. Session persistence was paused for privacy.`)
+            warn(
+              `Switched to restricted profile ${switched.user.title}. Session persistence was paused for privacy.`,
+            )
           } else {
             remember(
               {
@@ -505,7 +512,9 @@ export function setupAccount(
     if (!locations.has(scoped)) locations.set(scoped, new Map())
     const branding = {
       sign: prefs.sign,
-      disabledSections: prefs.disabledSections?.length ? new Set(prefs.disabledSections) : new Set<string>(),
+      disabledSections: prefs.disabledSections?.length
+        ? new Set(prefs.disabledSections)
+        : new Set<string>(),
     }
     const next = plexCollection(connection, locations.get(scoped)!, lists.get(scoped)!, keep, {
       accountId,
@@ -675,9 +684,7 @@ export function setupAccount(
     try {
       save = sessionStorage.getItem(pendingChoice) === 'true'
       ttl =
-        sessionStorage.getItem(pendingDuration) === '24h'
-          ? SHORT_SESSION_TTL_MS
-          : DEFAULT_SESSION_TTL_MS
+        sessionStorage.getItem(pendingDuration) === '24h' ? SHORT_SESSION_TTL_MS : DEFAULT_SESSION_TTL_MS
       sessionStorage.removeItem(pendingChoice)
       sessionStorage.removeItem(pendingDuration)
     } catch {}

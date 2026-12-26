@@ -25,6 +25,21 @@
             <i data-lucide="search"></i>
           </button>
           <button id="list"><i data-lucide="bookmark"></i>My List<span id="count"></span></button>
+          <button
+            id="viewMode"
+            aria-label="Switch to catalog view"
+            aria-pressed="false"
+            title="Switch to non-3D catalog view"
+          >
+            <i data-lucide="layout-grid"></i>
+          </button>
+          <button
+            id="openSettings"
+            aria-label="Accessibility, sound and settings"
+            title="Settings &amp; accessibility"
+          >
+            <i data-lucide="sliders-horizontal"></i>
+          </button>
           <button id="screen" aria-label="Enter fullscreen" title="Enter fullscreen">
             <i data-lucide="maximize"></i>
           </button>
@@ -41,10 +56,16 @@
         <button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
       </div>
       <div id="stockStatus" role="status" hidden></div>
+      <button id="teleport" title="Teleport (M)" aria-label="Teleport">
+        <i data-lucide="map"></i><span>Teleport</span><kbd>M</kbd>
+      </button>
+      <button id="askClerk" title="Ask the clerk for a pick" aria-label="Ask the clerk for a pick">
+        <i data-lucide="sparkles"></i><span>Ask clerk</span>
+      </button>
       <button id="people" aria-label="Show shoppers" aria-pressed="true" title="Hide shoppers">
         <i data-lucide="users-round"></i>
       </button>
-      <div id="hint" hidden></div>
+      <div id="hint" dir="auto" hidden></div>
       <div id="controls">
         <span
           ><b class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></b
@@ -67,6 +88,96 @@
         <progress aria-label="Opening the store"></progress>
       </div>
     </main>
+    <dialog id="travel" aria-labelledby="travelTitle">
+      <div class="top">
+        <h1 id="travelTitle">Teleport</h1>
+        <button class="close" aria-label="Close map"><i data-lucide="x"></i></button>
+      </div>
+      <select id="destination" aria-label="Choose an aisle"></select>
+      <canvas width="768" height="432" aria-label="Section map" role="img"></canvas>
+      <div id="destinations"></div>
+    </dialog>
+    <dialog id="clerkDialog" aria-labelledby="clerkTitle">
+      <div class="top">
+        <h1 id="clerkTitle">Clerk’s Pick</h1>
+        <button class="close" aria-label="Close clerk recommendation"><i data-lucide="x"></i></button>
+      </div>
+      <p id="clerkQuote" dir="auto"></p>
+      <div class="clerk-actions">
+        <button type="button" id="clerkInspect">Pick up tape</button>
+        <button type="button" id="clerkAnother">Another pick</button>
+      </div>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settingsTitle">
+      <div class="top">
+        <h1 id="settingsTitle">Store settings</h1>
+        <button class="close" aria-label="Close settings"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-grid">
+        <section aria-label="View and motion settings">
+          <h2>View &amp; Motion</h2>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingCatalogMode" />
+            <span>Catalog-only mode (pause 3D store)</span>
+          </label>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingShoppers" />
+            <span>Show roaming shoppers</span>
+          </label>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingReducedMotion" />
+            <span>Reduce motion and transitions</span>
+          </label>
+        </section>
+        <section aria-label="Sound settings">
+          <h2>Ambient Sound &amp; Effects</h2>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingAmbient" />
+            <span>Original store ambient music</span>
+          </label>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingEffects" />
+            <span>Tape &amp; UI sound effects</span>
+          </label>
+          <label class="range-row">
+            <span>Volume <strong id="volumeValue">40%</strong></span>
+            <input type="range" id="settingVolume" min="0" max="100" step="5" value="40" />
+          </label>
+        </section>
+        <section aria-label="Controls and readability">
+          <h2>Controls &amp; Readability</h2>
+          <label class="range-row">
+            <span>Look sensitivity <strong id="sensitivityValue">1.0×</strong></span>
+            <input type="range" id="settingSensitivity" min="0.4" max="2.5" step="0.1" value="1.0" />
+          </label>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingLargeLabels" />
+            <span>Larger labels &amp; buttons</span>
+          </label>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingHighContrast" />
+            <span>High-contrast focus &amp; borders</span>
+          </label>
+        </section>
+        <section aria-label="Movement instructions">
+          <h2>Movement &amp; Shortcuts</h2>
+          <ul class="help-list">
+            <li>
+              <strong>Keyboard:</strong> W A S D to walk, Arrow keys to look, Enter to pick up, / to
+              search, M to teleport, Home to reset.
+            </li>
+            <li>
+              <strong>Gamepad:</strong> Left stick moves, right stick looks, A picks up/flips, B closes,
+              X searches, Y opens Teleport map.
+            </li>
+            <li>
+              <strong>No walking needed:</strong> Enable Catalog-only mode or press / anytime to browse,
+              inspect, and launch Plex without 3D movement.
+            </li>
+          </ul>
+        </section>
+      </div>
+    </dialog>
     <dialog id="account" aria-labelledby="accountTitle">
       <div class="top">
         <h1 id="accountTitle">Sign in with Plex</h1>
@@ -180,8 +291,12 @@
       </div>
       <div class="list-meta-row">
         <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
-        <button type="button" id="clearList" hidden>Clear My List</button>
+        <div class="list-actions">
+          <button type="button" id="shareInvite" hidden>Share invite link</button>
+          <button type="button" id="clearList" hidden>Clear My List</button>
+        </div>
       </div>
+      <p id="inviteOutput" role="status" hidden></p>
       <p id="discoveryBanner" role="status" hidden></p>
       <div id="gridPages" class="pages" hidden>
         <button id="gridPrev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
@@ -202,16 +317,17 @@
             <span class="edge"></span>
             <span class="face back">
               <span class="band">AISLE 95 &nbsp; / &nbsp; HOME VIDEO</span>
-              <strong></strong><span class="spec"></span><span class="synopsis"></span>
-              <span class="barcode"></span><span class="rental">VHS &nbsp; • &nbsp; PLEASE REWIND</span>
+              <strong dir="auto"></strong><span class="spec" dir="auto"></span
+              ><span class="synopsis" dir="auto"></span> <span class="barcode"></span
+              ><span class="rental">VHS &nbsp; • &nbsp; PLEASE REWIND</span>
             </span>
           </button>
           <button id="next" aria-label="Next tape"><i data-lucide="chevron-right"></i></button>
         </div>
         <div class="tape-info">
-          <h1></h1>
-          <div id="tapeBadge" hidden></div>
-          <div class="meta"></div>
+          <h1 dir="auto"></h1>
+          <div id="tapeBadge" dir="auto" hidden></div>
+          <div class="meta" dir="auto"></div>
           <div class="actions">
             <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
             ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>

@@ -1,10 +1,6 @@
 import { paint, colors, type loadCovers } from './art'
 import { catalog, featured, type Movie } from './catalog'
-import {
-  fetchDiscoveryPoster,
-  type DiscoverySnapshot,
-  type DiscoveryTitle,
-} from './discovery'
+import { fetchDiscoveryPoster, type DiscoverySnapshot, type DiscoveryTitle } from './discovery'
 import { getPoster, type Connection, type PlexMovie } from './plex'
 import { Floor } from './floor'
 

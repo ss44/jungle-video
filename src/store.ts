@@ -2,10 +2,12 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as art from './art'
-import { shoppers } from './shoppers'
+import { shoppers, type ShopperObstacle } from './shoppers'
 import { featured } from './catalog'
 import type { Collection } from './collection'
-import { fixtures, genre, mediaLabel, plankBaseY, rowHeight, spacing, shelfNames } from './floor'
+import { alphabetical, depth, plankBaseY, rowHeight, spacing } from './floor'
+import { Layout, demoSections, floorPlan, type DemoSection, type Plan } from './layout'
+import { drawMap, guide } from './wayfinding'
 
 type Paint = string | T.Texture
 const pi = Math.PI
@@ -22,7 +24,6 @@ let cachedSurfaces:
       soft: T.CanvasTexture
       shade: T.CanvasTexture
       oak: T.CanvasTexture
-      carpet: T.CanvasTexture
       ceiling: T.CanvasTexture
     }
   | undefined
@@ -32,7 +33,6 @@ function surfaces(server?: string) {
     soft: art.fade(true),
     shade: art.fade(),
     oak: art.wood(),
-    carpet: art.carpet(),
     ceiling: art.ceiling(),
   }
   return {
@@ -99,14 +99,17 @@ function buildAisle(
   shared: ReturnType<typeof surfaces>,
   index: number,
   detailed: boolean,
+  plan: Plan,
+  sections: DemoSection[],
+  offset: { x: number; z: number },
 ) {
   const scene = new T.Group()
-  const { soft, shade, oak, neon, carpet, ceiling } = shared
+  const { soft, shade, oak, neon, ceiling } = shared
   const materials = new Map<Paint, T.MeshBasicMaterial>()
-  const offset = index * spacing
   const targets: T.Mesh[] = []
+  const clerkTargets: T.Mesh[] = []
   const blockers: T.Mesh[] = []
-  const obstacles: { x: number; z: number; w: number; d: number; a: number }[] = []
+  const obstacles: ShopperObstacle[] = []
   function group(x: number, y: number, z: number, angle = 0) {
     const g = new T.Group()
     scene.add(g)
@@ -176,7 +179,7 @@ function buildAisle(
     wash(g, 0, 0.009, 0, w * 1.4, d + 0.8, '#00000a', 0.95).rotation.x = -pi / 2
   }
   function obstacle(g: T.Group, w: number, d: number) {
-    obstacles.push({ x: offset + g.position.x, z: g.position.z, w, d, a: g.rotation.y })
+    obstacles.push({ x: offset.x + g.position.x, z: offset.z + g.position.z, w, d, a: g.rotation.y })
     shadow(g, w, d)
     wash(g, 0, 0.01, d / 2, w * 1.25, 0.72, '#00000a', 0.84).rotation.x = -pi / 2
   }
@@ -233,13 +236,41 @@ function buildAisle(
     box(g, 0, y + h / 2 - 0.004, 0, w - 0.018, 0.014, d - 0.01, '#5878be')
   }
 
+  function addClerk(desk: T.Group) {
+    // Friendly retro clerk behind the counter (vest, name tag, counter details).
+    const clerk = box(desk, 0, 1.38, -0.45, 0.44, 0.56, 0.28, '#17377f')
+    box(desk, 0, 1.38, -0.3, 0.18, 0.54, 0.02, '#ffcf39')
+    box(desk, -0.11, 1.48, -0.29, 0.1, 0.06, 0.02, '#fff5d8')
+    box(desk, 0, 1.82, -0.45, 0.3, 0.32, 0.28, '#d79e78')
+    box(desk, 0, 1.98, -0.47, 0.33, 0.12, 0.32, '#2a1d24')
+    // Return slot & candy / membership card stand on the counter.
+    box(desk, -0.65, 1.24, 0.32, 0.52, 0.16, 0.26, '#0d1936')
+    box(desk, -0.65, 1.27, 0.46, 0.34, 0.05, 0.02, '#ffcf39')
+    box(desk, 0.65, 1.26, 0.34, 0.42, 0.2, 0.24, '#e04f3d')
+    box(desk, 0.65, 1.34, 0.34, 0.38, 0.07, 0.22, '#ffcf39')
+    clerk.userData.clerk = true
+    clerkTargets.push(clerk)
+  }
+
   const floor = collection.floor
   const items = floor?.contents(index) ?? []
+  const carpet = detailed ? guide(plan) : '#152551'
+  const map = detailed ? art.paint(768, 432, (c) => drawMap(c, plan)) : undefined
+  function wallMap(wall: T.Group, x: number) {
+    if (!map) return
+    box(wall, x, 1.52, 0.13, 3.28, 1.88, 0.14, ink)
+    plane(wall, x, 1.52, 0.204, 3.16, 1.78, map)
+  }
+  if (map) {
+    const panel = plane(room, 0, 3.96, 2.83, 3.2, 1.8, map)
+    panel.rotation.x = pi / 2
+    panel.rotation.z = pi
+  }
   if (floor) {
     const half = spacing / 2
     const top = 4.12
-    plane(room, 0, 0, 0, spacing, 12, carpet).rotation.x = -pi / 2
-    plane(room, 0, top, 0, spacing, 12, ceiling).rotation.x = pi / 2
+    plane(room, 0, 0, 0, spacing, depth, carpet).rotation.x = -pi / 2
+    plane(room, 0, top, 0, spacing, depth, ceiling).rotation.x = pi / 2
     for (const x of [-3.2, 0, 3.2]) {
       for (const z of [-3, 1.2, 4.4]) {
         box(room, x, top - 0.07, z, 1, 0.08, 2, '#fffdea')
@@ -250,11 +281,32 @@ function buildAisle(
       }
     }
     for (let i = 0; i < 4; i++) {
-      if ((i === 1 && index > 0) || (i === 3 && index < floor.count - 1)) continue
       const angle = (i * pi) / 2
       const wall = group(-Math.sin(angle) * half, 0, -Math.cos(angle) * 6, angle)
-      const w = i % 2 ? 12 : spacing
-      box(wall, 0, top / 2, -0.06, w, top, 0.12, '#142c64')
+      const w = i % 2 ? depth : spacing
+      const exit = plan.exits.find(
+        (e) => e.x === Math.round(-Math.sin(angle)) && e.z === Math.round(-Math.cos(angle)),
+      )
+      if (exit) {
+        const lane = i % 2 ? 3.35 * Math.sin(angle) : 2.5 * Math.cos(angle)
+        const sign = group(
+          wall.position.x + lane * Math.cos(angle),
+          0,
+          wall.position.z - lane * Math.sin(angle),
+          angle,
+        )
+        if (detailed) header(sign, 'AISLE ' + exit.aisle, 2.25, 0.44, 3.12, 0.14, true)
+        for (const side of [-1, 1]) box(sign, side * 0.86, 3.72, 0, 0.025, 0.8, 0.025, ink)
+        continue
+      }
+      obstacles.push({
+        x: offset.x + wall.position.x,
+        z: offset.z + wall.position.z,
+        w,
+        d: 0.16,
+        a: angle,
+      })
+      blockers.push(box(wall, 0, top / 2, -0.06, w, top, 0.12, '#142c64'))
       box(wall, 0, 1.25, 0.01, w, 2.5, 0.09, '#a96540')
       for (let j = 0; j < 3; j++)
         box(wall, 0, 2.88 - j * 0.135, 0.07, w, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j]!)
@@ -262,10 +314,10 @@ function buildAisle(
         wash(wall, 0, 3.5, 0.13, 6.5, 1.14, '#fb1267', 0.42, soft, true)
         wash(wall, 0, 3.5, 0.14, 5, 0.96, 'white', 1, neon)
       }
-      if (i === 2 && detailed) header(wall, collection.label.toUpperCase(), 4.3, 0.48, 2.1, 0.18, true)
+      if (i % 2 === 0) wallMap(wall, 0)
     }
     const slots = items.map((item) => ({ item, ...floor.locate(item.id) }))
-    fixtures.forEach(({ x, z, angle }, side) => {
+    plan.racks.forEach(({ x, z, angle, label, detail }, side) => {
       const cases = slots.filter((slot) => slot.shelf === side)
       if (!cases.length) return
       const rack = group(x, 0, z, angle)
@@ -274,11 +326,7 @@ function buildAisle(
       shelf(rack, 3.16, height, 0.74)
       for (let row = 0; row < rows; row++) plank(rack, plankBaseY + row * rowHeight, 3.08, 0.76)
       for (const slot of cases) tape(rack, slot.item.id, slot.x, slot.y, 0.325)
-      const caseItems = cases.map((slot) => slot.item)
-      const name = genre(caseItems)
-      const sign = side
-        ? shelfNames[side]! + ' · ' + name
-        : index + 1 + ' · ' + mediaLabel(caseItems) + ' · ' + name
+      const sign = index + 1 + ' · ' + label + ' · ' + detail
       if (detailed) header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, 0.83, true)
       else box(rack, 0, height + 0.143, 0, 3.24, 0.35, 0.83, blue)
       box(rack, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)
@@ -307,12 +355,13 @@ function buildAisle(
         box(wall, 0, 2.88 - j * 0.135, 0.07, 14.4, 0.115, 0.04, ['#ffbd32', '#f77621', '#c73826'][j]!)
       box(wall, 0, 3.98, 0.06, 14.4, 0.25, 0.12, '#091631')
       wash(wall, 0, 3.81, 0.13, 14.4, 0.54, '#000318', 0.65, shade)
+      if (i === 1 || i === 3) wallMap(wall, 1.5)
       for (let j = -4; j <= 4; j++) {
+        if (i % 2 && j >= 0 && j <= 2) continue
         if (i === 2 && Math.abs(j) < 3) continue
         const x = j * 1.5
         box(wall, x, 1.48, 0.09, 1.28, 1.88, 0.1, ink)
-        const posterId =
-          collection.order[(j + 4 + i * 5) % Math.max(1, collection.order.length)] ?? 0
+        const posterId = collection.order[(j + 4 + i * 5) % Math.max(1, collection.order.length)] ?? 0
         plane(wall, x, 1.48, 0.141, 1.19, 1.785, collection.tape(posterId).cover)
         wash(wall, x, 1.46, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
       }
@@ -325,15 +374,16 @@ function buildAisle(
       box(soffit, 0, 3.018 - i * 0.094, 0.105, 14.4, 0.076, 0.05, ['#ffb52d', '#ef722d', '#dc352a'][i]!)
     wash(soffit, 0, 3.52, 0.12, 6.5, 1.14, '#fb1267', 0.42, soft, true)
     wash(soffit, 0, 3.52, 0.14, 4.2, 0.81, 'white', 1, neon)
-    const centerIds = collection.discovery
-      ? collection.order.slice(0, 12)
-      : featured
+    const centerSource = collection.discovery ? collection.order.slice(0, 12) : featured
+    const sorted = [...centerSource].sort((a, b) =>
+      alphabetical(collection.items[a]?.title ?? '', collection.items[b]?.title ?? ''),
+    )
     const rack = group(0, 0, -0.38)
     shelf(rack, 3.16, 1.84, 0.74)
     for (let row = 0; row < 2; row++) {
       const y = 1.065 - 0.751 * row
       plank(rack, y, 3.08, 0.76)
-      centerIds
+      sorted
         .slice(row * 6, row * 6 + 6)
         .forEach((id, i) => tape(rack, id, (i - 2.5) * 0.492, y + 0.003, 0.325))
     }
@@ -346,13 +396,13 @@ function buildAisle(
     wash(rack, 0, 1.718, 0.351, 3.02, 0.16, '#000011', 0.48, shade)
     // The reverse of the island is stocked spine-out.
     const reverse = group(0, 0, -0.38, pi)
-    const spinePool = collection.order.length ? collection.order : featured
+    const spinePool = sorted.length ? sorted : featured
     for (const y of [0.314, 1.065]) {
       plank(reverse, y, 3.08, 0.76)
       for (let i = 0; i < 23; i++)
         tape(
           reverse,
-          spinePool[(i + (y < 1 ? 3 : 0)) % spinePool.length]!,
+          spinePool[Math.floor((i * spinePool.length) / 23)]!,
           (i - 11) * 0.128,
           y,
           0.358,
@@ -388,7 +438,8 @@ function buildAisle(
           const spine = j === 0 || (j === 1 && (k < 6 || k >= 13))
           const step = spine ? 0.116 : 0.37
           if (pos + step > 2.1) break
-          tape(g, pool[(k + j) % pool.length]!, pos + step / 2, y, 0.42, spine, 0.786)
+          const idx = Math.min(pool.length - 1, Math.floor(((pos + 2.04) / 4.14) * pool.length))
+          tape(g, pool[idx]!, pos + step / 2, y, 0.42, spine, 0.786)
           pos += step
         }
       }
@@ -400,53 +451,10 @@ function buildAisle(
         header(sign, label, 1.55, 0.365, 2.712, 0.094)
       } else header(g, label, 4.43, 0.36, 2.279, 0.98)
     }
-    if (collection.discovery) {
-      const comingSoonIds = collection.order.filter((id) => {
-        const item = collection.items[id]
-        return item && 'category' in item && item.category === 'coming-soon'
-      })
-      const trendingIds = collection.order.filter((id) => {
-        const item = collection.items[id]
-        return item && 'category' in item && item.category === 'trending'
-      })
-      const showIds = trendingIds.filter((id) => {
-        const item = collection.items[id]
-        return item && 'mediaType' in item && item.mediaType === 'show'
-      })
-      const movieIds = trendingIds.filter((id) => {
-        const item = collection.items[id]
-        return item && 'mediaType' in item && item.mediaType === 'movie'
-      })
-      const byGenre = (pattern: RegExp) =>
-        collection.order.filter((id) => pattern.test(collection.items[id]?.genre ?? ''))
-      section(-4.1, -1.26, 1.51, 'COMING SOON', comingSoonIds, true)
-      section(4.1, -1.26, -1.51, 'TRENDING TV', showIds, true)
-      section(-4.3, 4.05, 1.57, 'SCI-FI & HORROR', byGenre(/sci-fi|horror|thriller/i))
-      section(4.3, 4.05, -1.57, 'TRENDING MOVIES', movieIds)
-      section(-2.7, -5.9, 0, 'ADVENTURE', byGenre(/adventure|action|fantasy/i))
-      section(2.7, -5.9, 0, 'DRAMA & COMEDY', byGenre(/drama|comedy|family/i))
-    } else {
-      for (const side of [-1, 1]) {
-        const a = -side * 1.51
-        section(
-          side * 4.1,
-          -1.26,
-          a,
-          side < 0 ? 'ACTION' : 'COMEDY',
-          side < 0 ? [6, 9, 0, 1] : [10, 3, 5],
-          true,
-        )
-        section(
-          side * 4.3,
-          4.05,
-          -side * 1.57,
-          side < 0 ? 'SCI-FI' : 'HORROR',
-          side < 0 ? [2, 11, 9] : [4, 8, 1],
-        )
-      }
-      section(-2.7, -5.9, 0, 'ADVENTURE', [1, 5, 11, 6])
-      section(2.7, -5.9, 0, 'DRAMA', [7, 0, 3])
-    }
+    plan.racks.slice(1).forEach(({ x, z, angle, label }, idx) => {
+      const sec = sections[idx]
+      if (sec) section(x, z, angle, label.toUpperCase(), sec.ids, idx < 2)
+    })
     const desk = group(0, 0, 6.26, pi)
     obstacle(desk, 5, 1.3)
     box(desk, 0, 0.55, 0, 5, 1.1, 1.2, blue)
@@ -458,6 +466,7 @@ function buildAisle(
       box(desk, x, 1.45, 0.383, 0.5, 0.382, 0.02, '#1c605f', plastic)
       box(desk, x, 1.19, 0.46, 0.72, 0.065, 0.27, '#d5cbb6')
     }
+    addClerk(desk)
     const logo = art.paint(1024, 300, (c) => {
       c.translate(512, 150)
       c.transform(1, 0, -0.16, 1, 0, 0)
@@ -474,9 +483,16 @@ function buildAisle(
   }
   bakeStaticGeometry(scene)
 
-  scene.position.x = offset
+  scene.position.set(offset.x, 0, offset.z)
   scene.updateMatrixWorld(true)
-  return { scene, targets, blockers, obstacles, ids: detailed ? items.map((item) => item.id) : [] }
+  return {
+    scene,
+    targets,
+    clerkTargets,
+    blockers,
+    obstacles,
+    ids: detailed ? items.map((item) => item.id) : [],
+  }
 }
 
 export function createStore(collection: Collection, redraw: () => void) {
@@ -485,6 +501,16 @@ export function createStore(collection: Collection, redraw: () => void) {
   scene.background = new T.Color('#28366b')
   scene.fog = new T.FogExp2('#283052', floor ? 0.105 : 0.042)
   const shared = surfaces(collection.branding?.sign || collection.server)
+  const layout = new Layout()
+  const sections = floor ? [] : demoSections(collection)
+  function room(index: number) {
+    layout.extend(Math.max(1, floor?.count ?? 1))
+    return layout.rooms[Math.max(0, Math.min(index, layout.rooms.length - 1))]!
+  }
+  function plan(index: number) {
+    room(index)
+    return floorPlan(layout, index, floor, sections, collection.label)
+  }
   const retained = new WeakSet<T.Texture>(Object.values(shared))
   const parts = new Map<
     number,
@@ -497,8 +523,9 @@ export function createStore(collection: Collection, redraw: () => void) {
     }
   >()
   let targets: T.Mesh[] = [],
+    clerkTargets: T.Mesh[] = [],
     blockers: T.Mesh[] = []
-  let obstacles: ReturnType<typeof buildAisle>['obstacles'] = []
+  let obstacles: ShopperObstacle[] = []
   function unload(i: number) {
     const entry = parts.get(i)!
     scene.remove(entry.part.scene)
@@ -506,9 +533,12 @@ export function createStore(collection: Collection, redraw: () => void) {
     entry.controller.abort()
     parts.delete(i)
   }
-  function sync(x: number) {
+  let center = 0
+  function sync({ x, z }: T.Vector3) {
     const count = Math.max(1, floor?.count ?? 1)
-    const center = T.MathUtils.clamp(Math.round(x / spacing), 0, count - 1)
+    layout.extend(count)
+    center = floor ? (layout.at(x, z) ?? center) : 0
+    center = T.MathUtils.clamp(center, 0, count - 1)
     let changed = false
     for (const i of parts.keys()) {
       if (Math.abs(i - center) > 2 || i >= count) {
@@ -516,15 +546,21 @@ export function createStore(collection: Collection, redraw: () => void) {
         changed = true
       }
     }
-    // At most five aisles exist at a time. The two nearest can use real
-    // cover art while the others use batched, solid-color cases in the fog.
+    // Limit real covers to the current room and one neighbor, even at bends.
+    const neighbors = [center - 1, center + 1].filter((i) => i >= 0 && i < count)
+    function distance(i: number) {
+      const r = layout.rooms[i]!
+      return Math.hypot(x - r.x, z - r.z)
+    }
+    const closest = neighbors.sort((a, b) => distance(a) - distance(b))[0]
     for (let i = Math.max(0, center - 2); i <= Math.min(count - 1, center + 2); i++) {
       const old = parts.get(i)
-      const detailed = !floor || Math.abs(x - i * spacing) <= 7
+      const offset = layout.rooms[i]!
+      const detailed = i === center || (i === closest && distance(i) <= 8)
       const revision = floor?.revisions[i] ?? 0
       const last = i === count - 1
       if (old && old.revision === revision && old.detailed === detailed && old.last === last) continue
-      const part = buildAisle(collection, shared, i, detailed)
+      const part = buildAisle(collection, shared, i, detailed, plan(i), sections, offset)
       const controller = new AbortController()
       if (detailed) {
         const ids = floor ? part.ids : collection.order
@@ -544,6 +580,7 @@ export function createStore(collection: Collection, redraw: () => void) {
     if (changed) {
       const loaded = [...parts.values()]
       targets = loaded.flatMap(({ part }) => part.targets)
+      clerkTargets = loaded.flatMap(({ part }) => part.clerkTargets)
       blockers = loaded.flatMap(({ part }) => part.blockers)
       obstacles = loaded.flatMap(({ part }) => part.obstacles)
       redraw()
@@ -565,6 +602,15 @@ export function createStore(collection: Collection, redraw: () => void) {
     if (bar && bar.distance < hit.distance) return
     return hit.object as T.Mesh
   }
+  function pickClerk(camera: T.Camera, screen: T.Vector2) {
+    if (!clerkTargets.length) return false
+    ray.setFromCamera(screen, camera)
+    const hit = ray.intersectObjects(clerkTargets, false)[0]
+    if (!hit || hit.distance > 7.5) return false
+    const bar = ray.intersectObjects(blockers, false)[0]
+    if (bar && bar.distance < hit.distance) return false
+    return true
+  }
   function highlightTape(tape?: T.Mesh) {
     highlight.visible = !!tape
     if (!tape) return
@@ -575,11 +621,12 @@ export function createStore(collection: Collection, redraw: () => void) {
   const moveScratch = new T.Vector3()
   const obstacleCenter = new T.Vector3()
   function move(position: T.Vector3, dx: number, dz: number) {
-    const edge = spacing / 2 - 0.45
-    const right = (Math.max(1, floor?.count ?? 1) - 1) * spacing + edge
-    const depth = floor ? 5.55 : 6.65
-    position.x = T.MathUtils.clamp(position.x + dx, floor ? -edge : -6.65, floor ? right : 6.65)
-    position.z = T.MathUtils.clamp(position.z + dz, -depth, depth)
+    position.x += dx
+    position.z += dz
+    if (!floor) {
+      position.x = T.MathUtils.clamp(position.x, -6.65, 6.65)
+      position.z = T.MathUtils.clamp(position.z, -6.65, 6.65)
+    }
     for (const { x, z, w, d, a } of obstacles) {
       obstacleCenter.set(x, 0, z)
       moveScratch.copy(position).sub(obstacleCenter).applyAxisAngle(up, -a)
@@ -606,14 +653,20 @@ export function createStore(collection: Collection, redraw: () => void) {
     disposeGroup(scene, retained)
     shared.neon.dispose()
   }
+  const animate = shoppers(scene)
   return {
     scene,
     pick,
+    pickClerk,
     highlightTape,
     move,
     dispose,
     setSign,
-    animate: shoppers(scene),
+    room,
+    plan,
+    animate(dt: number, position: T.Vector3, show: boolean) {
+      animate(dt, position, show, layout.rooms, center, floor?.count ?? 1, obstacles)
+    },
     sync,
     find: (id: number) => targets.find((t) => t.userData.id === id),
   }

@@ -54,16 +54,18 @@ If remote access fails and Plex lists a secure local address, choose **Try local
 
 ## Controls
 
-| Action                       | Desktop                    | Touch              |
-| ---------------------------- | -------------------------- | ------------------ |
-| Walk                         | W A S D                    | On-screen joystick |
-| Look around                  | Drag or use the arrow keys | Drag the scene     |
-| Pick up                      | Click a case               | Tap a case         |
-| Flip                         | Click the case or press F  | Tap the case       |
-| Browse adjacent titles       | Left and right arrows      | On-screen arrows   |
-| Put back                     | Esc or Put back            | Put back           |
-| Find a title                 | / or the search icon       | Search icon        |
-| Return to the center display | Home or the Aisle 95 logo  | Aisle 95 logo      |
+| Action                       | Desktop                   | Touch              |
+| ---------------------------- | ------------------------- | ------------------ |
+| Walk                         | W A S D or Gamepad stick  | On-screen joystick |
+| Look around                  | Drag, arrow keys, Gamepad | Drag the scene     |
+| Pick up                      | Click a case              | Tap a case         |
+| Flip                         | Click the case or press F | Tap the case       |
+| Browse adjacent titles       | Left and right arrows     | On-screen arrows   |
+| Put back                     | Esc or Put back           | Put back           |
+| Find a title                 | / or the search icon      | Search icon        |
+| Teleport to a shelf or aisle | M or the Teleport button  | Teleport button    |
+| Ask the clerk for a pick     | Click clerk or Ask clerk  | Ask clerk button   |
+| Return to the center display | Home or the Aisle 95 logo | Aisle 95 logo      |
 
 ## Run and test
 

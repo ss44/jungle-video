@@ -1,18 +1,22 @@
 import type { PlexMovie, Section } from './plex'
 
 export const spacing = 9.6
+export const depth = 12
 export const columns = 6
 export const endCap = 2 * columns
 export const caseStep = 0.492
 export const rowHeight = 0.751
 export const baseRowY = 0.317
 export const plankBaseY = 0.314
-export const shelfNames = ['End cap', 'Left', 'Right']
+export const shelfNames = ['Shelf A', 'Shelf B', 'Shelf C'] as const
 export const fixtures = [
   { x: 0, z: -0.38, angle: 0 },
   { x: -3.85, z: -2.25, angle: Math.PI / 2 },
   { x: 3.85, z: -2.25, angle: -Math.PI / 2 },
 ]
+
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+export const alphabetical = collator.compare
 
 export function mediaLabel(items: PlexMovie[]) {
   let hasMovie = false
@@ -35,14 +39,32 @@ export function genre(items: PlexMovie[]) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 }
 
-// A slot is also the item ID. Vacancies never renumber the surrounding cases.
-// Only the key-to-slot map survives switching libraries in this tab.
+export function range(items: { title: string }[]) {
+  const head = items[0]
+  const tail = items.at(-1)
+  if (!head || !tail) return ''
+  const first = head.title.trim().toUpperCase()
+  const last = tail.title.trim().toUpperCase()
+  const shorten = (title: string) => Array.from(title).slice(0, 12).join('').trim()
+  if (first === last) return shorten(first)
+  if (shorten(first) === shorten(last)) {
+    let i = 0
+    while (i < first.length && i < last.length && first[i] === last[i]) i++
+    const start = Math.max(0, i - 4)
+    return '…' + shorten(first.slice(start)) + ' – …' + shorten(last.slice(start))
+  }
+  return shorten(first) + ' – ' + shorten(last)
+}
+
+// Item IDs stay stable for posters, saved tapes and open cases. Only ranks
+// change when another library contributes earlier titles to the same store.
 export class Floor {
   readonly sideRows: number
   readonly width: number
   readonly items: PlexMovie[] = []
   readonly order: number[] = []
   readonly revisions: number[] = []
+  private ranks: number[] = []
   private free: number[] = []
   private next = 0
 
@@ -64,15 +86,22 @@ export class Floor {
   }
 
   get count() {
-    return Math.ceil(this.items.length / this.width)
+    return Math.ceil(this.order.length / this.width)
   }
 
   aisle(id: number) {
-    return Math.floor(id / this.width)
+    const rank = this.ranks[id]
+    return rank === undefined ? 0 : Math.floor(rank / this.width)
   }
 
   contents(index: number) {
-    return this.items.slice(index * this.width, (index + 1) * this.width).filter(Boolean)
+    const out: PlexMovie[] = []
+    const slice = this.order.slice(index * this.width, (index + 1) * this.width)
+    for (const id of slice) {
+      const item = this.items[id]
+      if (item) out.push(item)
+    }
+    return out
   }
 
   firstOccupied() {
@@ -88,7 +117,8 @@ export class Floor {
   }
 
   locate(id: number) {
-    const index = id % this.width
+    const rank = this.ranks[id] ?? 0
+    const index = rank % this.width
     const shelf = index < endCap ? 0 : 1 + Math.floor((index - endCap) / (this.sideRows * columns))
     const row = Math.floor((shelf ? (index - endCap) % (this.sideRows * columns) : index) / columns)
     const x = ((index % columns) - 2.5) * caseStep
@@ -96,23 +126,64 @@ export class Floor {
     return { aisle: this.aisle(id), shelf, row, x, y }
   }
 
-  private touch(id: number) {
-    const index = this.aisle(id)
-    this.revisions[index] = (this.revisions[index] ?? 0) + 1
+  private compare = (a: number, b: number) => {
+    const x = this.items[a]
+    const y = this.items[b]
+    if (!x || !y) return a - b
+    return (
+      alphabetical(x.title, y.title) ||
+      alphabetical(x.year ?? '', y.year ?? '') ||
+      alphabetical(x.key, y.key) ||
+      a - b
+    )
+  }
+
+  private reindex(start: number) {
+    for (let i = start; i < this.order.length; i++) {
+      const id = this.order[i]
+      if (id !== undefined) this.ranks[id] = i
+    }
+    this.revisions.length = this.count
+    for (let i = Math.floor(start / this.width); i < this.count; i++)
+      this.revisions[i] = (this.revisions[i] ?? 0) + 1
   }
 
   stock(rows: PlexMovie[]) {
     const changed = new Set<number>()
+    const additions: number[] = []
+    let resort = false
     for (const item of rows) {
       const id = this.slots.get(item.key) ?? this.free.pop() ?? this.next++
       this.slots.set(item.key, id)
       item.id = id
       const old = this.items[id]
       if (old && (Object.keys(item) as (keyof PlexMovie)[]).every((k) => item[k] === old[k])) continue
-      if (!old) this.order.push(id)
+      if (!old) additions.push(id)
+      else if (old.title !== item.title || old.year !== item.year || old.edition !== item.edition)
+        resort = true
+      else if (this.ranks[id] !== undefined) {
+        const idx = this.aisle(id)
+        this.revisions[idx] = (this.revisions[idx] ?? 0) + 1
+      }
       this.items[id] = item
       changed.add(id)
-      this.touch(id)
+    }
+    if (resort) {
+      for (const id of additions) this.order.push(id)
+      this.order.sort(this.compare)
+      this.reindex(0)
+    } else if (additions.length) {
+      // Merge each page from the end. Already ordered pages only touch new slots.
+      additions.sort(this.compare)
+      let end = this.order.length
+      while (additions.length) {
+        const last = additions.at(-1)!
+        const index = end + additions.length - 1
+        const prev = end ? this.order[end - 1] : undefined
+        this.order[index] =
+          prev !== undefined && this.compare(prev, last) > 0 ? this.order[--end]! : additions.pop()!
+      }
+      this.reindex(end)
     }
     return changed
   }
@@ -124,8 +195,8 @@ export class Floor {
       if (seen.has(key)) continue
       this.slots.delete(key)
       delete this.items[id]
+      delete this.ranks[id]
       removed.add(id)
-      this.touch(id)
     }
     if (removed.size) {
       this.vacancies()
@@ -133,6 +204,7 @@ export class Floor {
       let n = 0
       for (const id of this.order) if (!removed.has(id)) this.order[n++] = id
       this.order.length = n
+      this.reindex(0)
     }
     return removed
   }

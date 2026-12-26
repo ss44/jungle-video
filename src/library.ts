@@ -1,11 +1,27 @@
 import { writePreLoginSaved, type Collection } from './collection'
 import type { Movie } from './catalog'
 import { matchPopularInLibrary, type DiscoveryTitle, type PopularMatch } from './discovery'
+import { createInviteLink, matchInviteInCollection, type ShelfInvite } from './invite'
 import type { PlexMovie } from './plex'
-import { genre, mediaLabel, shelfNames } from './floor'
+import { genre, mediaLabel, shelfNames, type Floor } from './floor'
 import { clearFavorites, saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
+
+export function fillDirectory(select: HTMLSelectElement, floor: Floor) {
+  const options = [new Option('Aisle directory', '')]
+  for (let i = 0; i < floor.count; i++) {
+    const items = floor.contents(i)
+    if (!items.length) continue
+    const first = items[0]!
+    const last = items.at(-1)!
+    const span = first === last ? first.title : `${first.title} – ${last.title}`
+    options.push(
+      new Option(`Aisle ${i + 1} · ${mediaLabel(items)} · ${span} · ${genre(items)}`, String(i)),
+    )
+  }
+  select.replaceChildren(...options)
+}
 
 const pageSize = 48
 
@@ -18,6 +34,7 @@ type LibraryTab =
   | 'picks'
   | 'trending'
   | 'coming-soon'
+  | 'invite'
   | 'list'
 
 type SortMode = 'title-asc' | 'title-desc' | 'year-desc' | 'recent' | 'rating'
@@ -30,8 +47,13 @@ function isDiscoveryTitle(item: Movie | DiscoveryTitle | PlexMovie): item is Dis
   return 'stableId' in item && 'category' in item
 }
 
-export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: number) => void) {
+export function setupLibrary(
+  initial: Collection,
+  jump?: (aisle: number, id?: number) => void,
+  onEffect?: (kind: 'pickup' | 'flip') => void,
+) {
   let collection = initial
+  let activeInvite: ShelfInvite | undefined
   const viewing = setupViewing()
   const inspect = el<HTMLDialogElement>('#inspect'),
     library = el<HTMLDialogElement>('#library')
@@ -48,6 +70,8 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   const collectionSelect = el<HTMLSelectElement>('#filterCollection')
   const discoveryBanner = el('#discoveryBanner')
   const clearListBtn = el<HTMLButtonElement>('#clearList')
+  const shareInviteBtn = el<HTMLButtonElement>('#shareInvite')
+  const inviteOutput = el('#inviteOutput')
   const tapeBadge = el('#tapeBadge')
 
   const searchIndex = new WeakMap<Movie | DiscoveryTitle | PlexMovie, string>()
@@ -74,44 +98,18 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   directory.onchange = () => {
     if (directory.value !== '') visit(Number(directory.value))
   }
-  const options = new Map<number, HTMLOptionElement>()
-  function updateDirectory(changed?: Set<number>) {
+  function updateDirectory() {
     const floor = collection.floor
     directory.hidden = !floor || !jump || !floor.count
     if (directory.hidden || !floor) return
-    if (!changed || !directory.length) {
-      options.clear()
-      directory.replaceChildren(new Option('Aisle directory', ''))
-    }
-    const indexes = changed ? new Set([...changed].map((id) => floor.aisle(id))) : floor.revisions.keys()
-    for (const i of indexes) {
-      const items = floor.contents(i)
-      let option = options.get(i)
-      if (!items.length) {
-        option?.remove()
-        options.delete(i)
-        continue
-      }
-      if (!option) {
-        option = new Option('', String(i))
-        let after = i + 1
-        while (after < floor.count && changed && !options.has(after)) after++
-        directory.add(option, options.get(after) ?? null)
-        options.set(i, option)
-      }
-      const first = items[0]!
-      const last = items[items.length - 1]!
-      const range = first === last ? first.title : `${first.title} – ${last.title}`
-      option.text = `Aisle ${i + 1} · ${mediaLabel(items)} · ${genre(items)} · ${range}`
-    }
+    fillDirectory(directory, floor)
   }
 
   let current = collection.order[0] ?? 0,
     activeTab: LibraryTab = 'all',
     order = collection.order,
     page = 0
-  let grid: AbortController | undefined,
-    detail: AbortController | undefined
+  let grid: AbortController | undefined, detail: AbortController | undefined
   let popularMap = new Map<number, PopularMatch>()
 
   const key = (id: number): string | undefined => collection.stableKey(id)
@@ -135,19 +133,32 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     el('#save').classList.toggle('saved', active)
     el('#save').setAttribute('aria-pressed', String(active))
     clearListBtn.hidden = activeTab !== 'list' || !count
+    shareInviteBtn.hidden = activeTab !== 'list' || !count
   }
 
-  function flip(back: boolean) {
+  function flip(back: boolean, silent = false) {
     el('#case').classList.toggle('flipped', back)
     el('#flip span').textContent = back ? 'Show front' : 'Flip case'
     el('.front').setAttribute('aria-hidden', String(back))
     el('.back').setAttribute('aria-hidden', String(!back))
     el('.synopsis').scrollTop = 0
+    if (!silent) onEffect?.('flip')
+  }
+
+  function updateLocation(id: number) {
+    locate.hidden = !collection.floor || !jump
+    if (collection.floor && jump) {
+      const { aisle, shelf, row } = collection.floor.locate(id)
+      const shelfName = shelfNames[shelf] ?? `Shelf ${String.fromCharCode(65 + shelf)}`
+      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfName} · Row ${row + 1}`
+      locate.onclick = () => visit(aisle, id)
+    }
   }
 
   function openTape(id: number) {
     const m = collection.items[id]
     if (!m) return
+    onEffect?.('pickup')
     const nextDetail = new AbortController()
     const prevDetail = detail
     detail = nextDetail
@@ -161,12 +172,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     collection.posters([id], draw, nextDetail.signal)
     prevDetail?.abort()
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
-    locate.hidden = !collection.floor || !jump
-    if (collection.floor && jump) {
-      const { aisle, shelf, row } = collection.floor.locate(id)
-      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfNames[shelf]} · Row ${row + 1}`
-      locate.onclick = () => visit(aisle, id)
-    }
+    updateLocation(id)
     const badgeParts: string[] = []
     if (isDiscoveryTitle(m)) {
       if (m.category === 'coming-soon') badgeParts.push(m.releaseWindow ?? 'Coming Soon')
@@ -193,7 +199,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     viewing.show(collection, id, nextDetail.signal)
     inspect.scrollTop = 0
     for (const button of ['#prev', '#next']) el(button).hidden = order.length <= 1
-    flip(false)
+    flip(false, true)
     updateSaved()
     if (!inspect.open) inspect.showModal()
   }
@@ -251,6 +257,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
           ['recent', 'Recently Added'],
           ['collections', 'Collections'],
           ['picks', 'Staff Picks'],
+          ...(activeInvite ? ([['invite', 'Shared Invite']] as [LibraryTab, string][]) : []),
           ['list', 'My List'],
         ]
       : collection.discovery
@@ -258,9 +265,16 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
             ['all', 'All'],
             ['trending', 'Trending'],
             ['coming-soon', 'Coming Soon'],
+            ...(activeInvite ? ([['invite', 'Shared Invite']] as [LibraryTab, string][]) : []),
             ['list', 'My List'],
           ]
-        : []
+        : activeInvite
+          ? [
+              ['all', 'All'],
+              ['invite', 'Shared Invite'],
+              ['list', 'My List'],
+            ]
+          : []
     tabsBar.hidden = !defs.length
     for (const [tab, label] of defs) {
       const btn = document.createElement('button')
@@ -292,6 +306,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       picks: 'Staff Picks',
       trending: 'Trending Across Networks',
       'coming-soon': 'Coming Soon',
+      invite: activeInvite?.label ?? 'Shared Invite',
       list: 'My List',
     }
     el('#library h1').textContent = titles[activeTab]
@@ -300,6 +315,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       ? `Saved on this device for this server${accountLabel}.`
       : `Saved for this tab’s session${accountLabel}.`
     el('#sessionNote').hidden = !collection.connection || !isList
+    inviteOutput.hidden = true
     el('#catalogTools').hidden = !collection.connection || isList
     filtersBar.hidden = !collection.connection || isList
     for (const btn of tabsBar.querySelectorAll<HTMLButtonElement>('button[role="tab"]')) {
@@ -373,6 +389,12 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
         const idKey = key(id)
         return idKey !== undefined && collection.saved.has(idKey)
       })
+    } else if (activeTab === 'invite' && activeInvite) {
+      baseIds = matchInviteInCollection(collection, activeInvite).filter((id) => {
+        const item = collection.items[id]
+        return !!item && isSectionEnabled(item)
+      })
+      bannerText = `Shared invite “${activeInvite.label}” — showing ${baseIds.length} title${baseIds.length === 1 ? '' : 's'} available in your store. No Plex credentials or inaccessible titles are shared.`
     } else if (collection.discovery && (activeTab === 'trending' || activeTab === 'coming-soon')) {
       baseIds = enabledIds.filter((id) => {
         const item = collection.items[id]
@@ -433,7 +455,8 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     const watchedFilter = collection.connection ? watchedSelect.value : 'all'
     const genreFilter = collection.connection ? genreSelect.value : ''
     const sectionFilter = collection.connection ? sectionSelect.value : ''
-    const collectionFilter = collection.connection && activeTab !== 'collections' ? collectionSelect.value : ''
+    const collectionFilter =
+      collection.connection && activeTab !== 'collections' ? collectionSelect.value : ''
 
     let ids = baseIds.filter((id) => {
       const m = collection.items[id]
@@ -454,7 +477,10 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     // Apply explicit sort (skip overriding ranked order on Most Popular / Continue / Recent / Picks unless user picked a non-default sort).
     const sortMode = (collection.connection ? sortSelect.value : 'title-asc') as SortMode
     const preserveSpecialOrder =
-      (activeTab === 'popular' || activeTab === 'continue' || activeTab === 'recent' || activeTab === 'picks') &&
+      (activeTab === 'popular' ||
+        activeTab === 'continue' ||
+        activeTab === 'recent' ||
+        activeTab === 'picks') &&
       sortMode === 'title-asc'
     if (collection.connection && activeTab !== 'list' && !preserveSpecialOrder) {
       const plexItems = collection.items
@@ -502,6 +528,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       const item = collection.items[id]
       if (!item) return
       const button = document.createElement('button')
+      button.dir = 'auto'
       const img = new Image()
       images.set(id, img)
       draw(id)
@@ -510,12 +537,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       if (isPlexMovie(item)) {
         const pop = activeTab === 'popular' ? popularMap.get(id) : undefined
         const statusLabel = item.offset > 0 ? 'In progress' : item.watched ? 'Watched' : ''
-        const parts = [
-          pop ? `#${pop.rank}` : '',
-          item.year,
-          item.edition,
-          statusLabel,
-        ].filter(Boolean)
+        const parts = [pop ? `#${pop.rank}` : '', item.year, item.edition, statusLabel].filter(Boolean)
         if (parts.length) {
           const note = document.createElement('small')
           note.textContent = parts.join(' · ')
@@ -524,7 +546,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       } else if (isDiscoveryTitle(item)) {
         const note = document.createElement('small')
         note.textContent = [
-          item.category === 'coming-soon' ? item.releaseWindow ?? 'Coming Soon' : item.network,
+          item.category === 'coming-soon' ? (item.releaseWindow ?? 'Coming Soon') : item.network,
           item.year,
         ]
           .filter(Boolean)
@@ -609,6 +631,20 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     updateSaved()
     renderResults()
   }
+  shareInviteBtn.onclick = async () => {
+    const url = createInviteLink(collection, 'Shared Shelf')
+    inviteOutput.textContent =
+      'Privacy-safe invite link (contains only public IDs/titles — no Plex credentials or server info): ' +
+      url
+    inviteOutput.hidden = false
+    try {
+      await navigator.clipboard?.writeText(url)
+      inviteOutput.textContent =
+        'Copied privacy-safe invite link! Recipients only see titles present in their own library.'
+    } catch {
+      // Clipboard may be unavailable; link text remains visible to copy manually.
+    }
+  }
   el('#prev').onclick = () => skip(-1)
   el('#next').onclick = () => skip(1)
   el('#gridPrev').onclick = () => {
@@ -619,7 +655,14 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     page++
     renderResults()
   }
-  for (const control of [sortSelect, typeSelect, watchedSelect, genreSelect, sectionSelect, collectionSelect]) {
+  for (const control of [
+    sortSelect,
+    typeSelect,
+    watchedSelect,
+    genreSelect,
+    sectionSelect,
+    collectionSelect,
+  ]) {
     control.onchange = () => {
       page = 0
       renderResults()
@@ -639,7 +682,6 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     grid?.abort()
     grid = undefined
     displayed = []
-    options.clear()
     directory.replaceChildren()
     el('#results').replaceChildren()
   }
@@ -690,15 +732,21 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   return {
     openTape,
     browse,
+    setInvite(invite?: ShelfInvite) {
+      activeInvite = invite
+      if (invite) browse(false, 'invite')
+    },
     active: () => !!document.querySelector('dialog[open]'),
     update(changed: Set<number>) {
       if (inspect.open && changed.has(current)) {
         if (collection.items[current]) openTape(current)
         else inspect.close()
+      } else if (inspect.open) {
+        updateLocation(current)
       }
       if (library.open) {
         populateFilterOptions()
-        updateDirectory(changed)
+        updateDirectory()
         renderResults(changed)
         if (inspect.open) order = matches.includes(current) ? matches : collection.order
       }

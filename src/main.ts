@@ -16,6 +16,10 @@ import {
   ChevronRight,
   ChevronDown,
   UsersRound,
+  Map as MapIcon,
+  LayoutGrid,
+  SlidersHorizontal,
+  Sparkles,
   Rotate3d,
   Mouse,
   Move,
@@ -23,14 +27,20 @@ import {
 import * as T from 'three'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
+import { StoreAudio } from './audio'
 import { demo, discoveryCollection, type Collection } from './collection'
 import { loadDiscoverySnapshot } from './discovery'
-import { fixtures, spacing } from './floor'
+import { parseInviteHash } from './invite'
 import { createStore } from './store'
-import { setupLibrary } from './library'
+import { fillDirectory, setupLibrary } from './library'
+import { drawMap } from './wayfinding'
 import { el } from './dom'
 
 const icons = {
+  Map: MapIcon,
+  LayoutGrid,
+  SlidersHorizontal,
+  Sparkles,
   Search,
   Bookmark,
   Maximize,
@@ -45,6 +55,7 @@ const icons = {
   Move,
 }
 createIcons({ icons })
+
 const canvas = el<HTMLCanvasElement>('#world')
 const fullscreen = el('#screen')
 fullscreen.hidden = !document.fullscreenEnabled
@@ -62,6 +73,7 @@ document.onfullscreenchange = () => {
   fullscreen.setAttribute('aria-label', fullscreen.title)
   fullscreen.replaceChildren(createElement(full ? Minimize : Maximize))
 }
+
 const movementKey = (e: KeyboardEvent) => {
   if (e.code === 'KeyW') return 'w'
   if (e.code === 'KeyA') return 'a'
@@ -69,26 +81,232 @@ const movementKey = (e: KeyboardEvent) => {
   if (e.code === 'KeyD') return 'd'
   return e.key.toLowerCase()
 }
+
+type UiPrefs = {
+  sensitivity: number
+  largeLabels: boolean
+  highContrast: boolean
+  reducedMotion: boolean
+  catalogMode: boolean
+}
+
+const prefsKey = 'aisle95:ui-prefs'
+function loadUiPrefs(): UiPrefs {
+  const systemReduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const defaults: UiPrefs = {
+    sensitivity: 1,
+    largeLabels: false,
+    highContrast: false,
+    reducedMotion: systemReduced,
+    catalogMode: false,
+  }
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(prefsKey) || 'null')
+    if (!raw || typeof raw !== 'object') return defaults
+    const r = raw as Record<string, unknown>
+    return {
+      sensitivity:
+        typeof r.sensitivity === 'number' && Number.isFinite(r.sensitivity)
+          ? T.MathUtils.clamp(r.sensitivity, 0.4, 2.5)
+          : 1,
+      largeLabels: Boolean(r.largeLabels),
+      highContrast: Boolean(r.highContrast),
+      reducedMotion: typeof r.reducedMotion === 'boolean' ? r.reducedMotion : systemReduced,
+      catalogMode: Boolean(r.catalogMode),
+    }
+  } catch {
+    return defaults
+  }
+}
+
+function saveUiPrefs(prefs: UiPrefs) {
+  try {
+    localStorage.setItem(prefsKey, JSON.stringify(prefs))
+  } catch {}
+}
+
+function bindBackdropClose(dialog: HTMLDialogElement) {
+  let downOnBackdrop = false
+  dialog.addEventListener('pointerdown', (e) => {
+    downOnBackdrop = e.target === dialog
+  })
+  dialog.addEventListener('click', (e) => {
+    const started = downOnBackdrop
+    downOnBackdrop = false
+    if (!started || e.target !== dialog) return
+    const r = dialog.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      dialog.close()
+  })
+}
+
 async function start() {
   await Promise.all(
     ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
   )
+  const audio = new StoreAudio()
+  const prefs = loadUiPrefs()
   const covers = await loadCovers()
   let collection: Collection = demo(covers)
   let signedIn = false
+  const initialInvite = parseInviteHash(location.hash)
+  if (initialInvite) history.replaceState(null, '', location.pathname + location.search)
+
   const context = canvas.getContext('webgl2', {
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
   })
-  const library = setupLibrary(collection, context ? jump : undefined)
+  const library = setupLibrary(collection, context ? jump : undefined, (kind) => audio.playEffect(kind))
   let store: ReturnType<typeof createStore> | undefined
   let aisle = 0
   let schedule = () => {}
+  let dirty = true
+
   function redraw() {
     dirty = true
     schedule()
   }
+
+  // Settings & accessibility UI wiring (works in both 3D and catalog-only modes).
+  const settingsDialog = el<HTMLDialogElement>('#settings')
+  const viewModeBtn = el<HTMLButtonElement>('#viewMode')
+  const settingCatalogMode = el<HTMLInputElement>('#settingCatalogMode')
+  const settingShoppers = el<HTMLInputElement>('#settingShoppers')
+  const settingReducedMotion = el<HTMLInputElement>('#settingReducedMotion')
+  const settingAmbient = el<HTMLInputElement>('#settingAmbient')
+  const settingEffects = el<HTMLInputElement>('#settingEffects')
+  const settingVolume = el<HTMLInputElement>('#settingVolume')
+  const volumeValue = el('#volumeValue')
+  const settingSensitivity = el<HTMLInputElement>('#settingSensitivity')
+  const sensitivityValue = el('#sensitivityValue')
+  const settingLargeLabels = el<HTMLInputElement>('#settingLargeLabels')
+  const settingHighContrast = el<HTMLInputElement>('#settingHighContrast')
+  const people = el('#people')
+  const clerkDialog = el<HTMLDialogElement>('#clerkDialog')
+  const clerkQuote = el('#clerkQuote')
+  const clerkInspect = el<HTMLButtonElement>('#clerkInspect')
+  const clerkAnother = el<HTMLButtonElement>('#clerkAnother')
+  let showPeople = !prefs.reducedMotion
+  let clerkPickId: number | undefined
+
+  bindBackdropClose(settingsDialog)
+  bindBackdropClose(clerkDialog)
+  el('#settings .close').onclick = () => settingsDialog.close()
+  el('#clerkDialog .close').onclick = () => clerkDialog.close()
+  el('#openSettings').onclick = () => {
+    if (!settingsDialog.open) settingsDialog.showModal()
+  }
+
+  function applyVisualPrefs() {
+    document.body.classList.toggle('large-labels', prefs.largeLabels)
+    document.body.classList.toggle('high-contrast', prefs.highContrast)
+    document.body.classList.toggle('reduced-motion', prefs.reducedMotion)
+    el('#store').classList.toggle('catalog-mode', prefs.catalogMode)
+    settingCatalogMode.checked = prefs.catalogMode
+    settingCatalogMode.disabled = !context
+    settingReducedMotion.checked = prefs.reducedMotion
+    settingLargeLabels.checked = prefs.largeLabels
+    settingHighContrast.checked = prefs.highContrast
+    settingSensitivity.value = String(prefs.sensitivity)
+    sensitivityValue.textContent = prefs.sensitivity.toFixed(1) + '×'
+    viewModeBtn.hidden = !context
+    viewModeBtn.setAttribute('aria-pressed', String(prefs.catalogMode))
+    viewModeBtn.title = prefs.catalogMode ? 'Return to 3D store' : 'Switch to non-3D catalog view'
+    viewModeBtn.setAttribute('aria-label', viewModeBtn.title)
+  }
+
+  function showShoppers(show: boolean) {
+    showPeople = show
+    people.title = show ? 'Hide shoppers' : 'Show shoppers'
+    people.setAttribute('aria-pressed', String(show))
+    settingShoppers.checked = show
+    redraw()
+  }
+
+  function setCatalogMode(enabled: boolean) {
+    if (!context) return
+    prefs.catalogMode = enabled
+    saveUiPrefs(prefs)
+    applyVisualPrefs()
+    if (enabled) {
+      if (!library.active()) library.browse(false)
+    } else {
+      const lib = el<HTMLDialogElement>('#library')
+      if (lib.open) lib.close()
+      redraw()
+    }
+  }
+
+  function openClerkPick(excludeId?: number) {
+    const pool = collection.order.filter((id) => {
+      const item = collection.items[id]
+      if (!item) return false
+      if (id === excludeId && collection.order.length > 1) return false
+      return true
+    })
+    if (!pool.length) return
+    const unwatched = pool.filter((id) => {
+      const item = collection.items[id]
+      return item && (!('watched' in item) || !item.watched)
+    })
+    const candidates = unwatched.length ? unwatched : pool
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)]!
+    const item = collection.items[chosen]!
+    clerkPickId = chosen
+    const lines = [
+      `“Looking for something good tonight? Try ${item.title}${item.year ? ` (${item.year})` : ''} — ${item.genre}. Be kind, rewind!”`,
+      `“Just put ${item.title} back on the shelf! Great ${item.genre.toLowerCase()} pick if you haven’t caught it yet.”`,
+      `“Staff favorite behind the counter: ${item.title}. Flip the box to read the back!”`,
+    ]
+    clerkQuote.textContent = lines[chosen % lines.length]!
+    audio.playEffect('clerk')
+    if (!clerkDialog.open) clerkDialog.showModal()
+  }
+
+  clerkInspect.onclick = () => {
+    clerkDialog.close()
+    if (clerkPickId !== undefined) library.openTape(clerkPickId)
+  }
+  clerkAnother.onclick = () => openClerkPick(clerkPickId)
+  el('#askClerk').onclick = () => openClerkPick()
+
+  viewModeBtn.onclick = () => setCatalogMode(!prefs.catalogMode)
+  settingCatalogMode.onchange = () => setCatalogMode(settingCatalogMode.checked)
+  settingShoppers.onchange = () => showShoppers(settingShoppers.checked)
+  settingReducedMotion.onchange = () => {
+    prefs.reducedMotion = settingReducedMotion.checked
+    saveUiPrefs(prefs)
+    applyVisualPrefs()
+    if (prefs.reducedMotion && showPeople) showShoppers(false)
+  }
+  settingLargeLabels.onchange = () => {
+    prefs.largeLabels = settingLargeLabels.checked
+    saveUiPrefs(prefs)
+    applyVisualPrefs()
+  }
+  settingHighContrast.onchange = () => {
+    prefs.highContrast = settingHighContrast.checked
+    saveUiPrefs(prefs)
+    applyVisualPrefs()
+  }
+  settingSensitivity.oninput = () => {
+    prefs.sensitivity = T.MathUtils.clamp(Number(settingSensitivity.value) || 1, 0.4, 2.5)
+    saveUiPrefs(prefs)
+    applyVisualPrefs()
+  }
+  settingAmbient.onchange = () => audio.configure({ ambient: settingAmbient.checked })
+  settingEffects.onchange = () => audio.configure({ effects: settingEffects.checked })
+  settingVolume.oninput = () => {
+    const pct = T.MathUtils.clamp(Number(settingVolume.value) || 0, 0, 100)
+    volumeValue.textContent = pct + '%'
+    audio.configure({ volume: pct / 100 })
+  }
+
+  applyVisualPrefs()
+  showShoppers(showPeople)
+  people.onclick = () => showShoppers(!showPeople)
+
   function swapPreLogin(next: Collection) {
     if (signedIn) {
       next.dispose()
@@ -117,6 +335,8 @@ async function start() {
     setupAccount(
       (next) => {
         signedIn = true
+        el<HTMLDialogElement>('#travel').close()
+        clerkDialog.close()
         store?.dispose()
         collection.dispose()
         collection = next
@@ -127,12 +347,14 @@ async function start() {
           store = createStore(collection, redraw)
           const first = next.order[0]
           jump(first !== undefined ? next.floor.aisle(first) : next.floor.firstOccupied())
+          if (prefs.catalogMode) library.browse(false)
         } else library.browse(false)
       },
       (changed) => {
         library.update(changed)
         if (!context || !store) return
-        if (hover && changed.has(hover.userData.id)) highlight()
+        if (hover) highlight()
+        if (travel.open) showMap(Number(destination.value))
         const floor = collection.floor
         if (floor && (aisle >= floor.count || !floor.contents(aisle).length)) jump(floor.firstOccupied())
         else {
@@ -148,6 +370,7 @@ async function start() {
   if (!context) {
     setupPlex()
     loadPreLoginDiscovery()
+    if (initialInvite) library.setInvite(initialInvite)
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
     el('#account').addEventListener('close', () => {
@@ -157,19 +380,21 @@ async function start() {
     if (!library.active()) library.browse(false)
     return
   }
+
   const renderer = new T.WebGLRenderer({ canvas, context })
   store = createStore(collection, redraw)
   const camera = new T.PerspectiveCamera(55, 1, 0.035, 40)
   camera.rotation.order = 'YXZ'
   let yaw = 0,
     pitch = -0.088,
-    dirty = true,
     contextLost = false
   const hint = el('#hint')
   let hover: T.Mesh | undefined
+  let hoverClerk = false
   let hintWidth = 0,
     hintHeight = 0
   let scale = 1
+
   function resize() {
     if (!innerWidth || !innerHeight) return
     camera.aspect = innerWidth / innerHeight
@@ -183,7 +408,7 @@ async function start() {
   }
   function sync(walking = false) {
     if (!store) return
-    const index = store.sync(camera.position.x)
+    const index = store.sync(camera.position)
     if (walking && aisle === index) return
     aisle = index
     const floor = collection.floor
@@ -197,17 +422,17 @@ async function start() {
     const count = Math.max(1, collection.floor?.count ?? 1)
     aisle = T.MathUtils.clamp(index, 0, count - 1)
     reset()
-    if (id === undefined || !collection.floor) return
-    const tape = store?.find(id)
+    if (id === undefined || !collection.floor || !store) return
+    const tape = store.find(id)
     if (!tape) return
     const { shelf } = collection.floor.locate(id)
-    const fixture = fixtures[shelf]
-    if (!fixture) return
+    const rackPose = store.room(aisle).racks[shelf]
+    if (!rackPose) return
     const target = tape.getWorldPosition(new T.Vector3())
-    yaw = fixture.angle
-    const distance = 1.55
+    yaw = rackPose.angle
+    const distance = shelf ? 1.38 : 1.55
     camera.position.set(target.x + distance * Math.sin(yaw), 1.55, target.z + distance * Math.cos(yaw))
-    store?.move(camera.position, 0, 0)
+    store.move(camera.position, 0, 0)
     pitch = Math.atan2(target.y - camera.position.y, distance)
     highlight(tape, innerWidth / 2, innerHeight / 2)
     canvas.focus()
@@ -221,13 +446,16 @@ async function start() {
     if (next !== undefined) jump(next)
   }
   function reset() {
+    if (!store) return
+    const origin = store.room(aisle)
     camera.position.set(
-      aisle * spacing,
+      origin.x,
       1.55,
-      Math.min(
-        5.1,
-        Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
-      ),
+      origin.z +
+        Math.min(
+          5.1,
+          Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
+        ),
     )
     sync()
     yaw = 0
@@ -235,9 +463,68 @@ async function start() {
     highlight()
     redraw()
   }
+
+  // Teleport map dialog (M)
+  const travel = el<HTMLDialogElement>('#travel')
+  const destination = el<HTMLSelectElement>('#destination')
+  bindBackdropClose(travel)
+  function showMap(index: number) {
+    if (!store) return
+    const floor = collection.floor
+    destination.hidden = !floor || floor.count < 2
+    if (floor) {
+      index = Math.max(0, Math.min(index, floor.count - 1))
+      fillDirectory(destination, floor)
+      destination.value = String(index)
+    }
+    const plan = store.plan(index)
+    const origin = store.room(index)
+    const viewer =
+      index === aisle
+        ? { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
+        : undefined
+    drawMap(el<HTMLCanvasElement>('#travel canvas').getContext('2d')!, plan, viewer)
+    const buttons = plan.racks.map((rack, shelf) => {
+      const button = document.createElement('button')
+      const code = document.createElement('b')
+      code.textContent = rack.code
+      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + rack.detail)
+      button.append(code, plan.demo ? rack.label : rack.detail)
+      button.onclick = () => {
+        travel.close()
+        audio.playEffect('teleport')
+        jump(index)
+        if (shelf && store) {
+          const room = store.room(index)
+          yaw = rack.angle
+          pitch = -0.16
+          const distance = plan.demo ? 2.32 : 1.86
+          camera.position.set(
+            room.x + rack.x + Math.sin(yaw) * distance,
+            1.55,
+            room.z + rack.z + Math.cos(yaw) * distance,
+          )
+          store.move(camera.position, 0, 0)
+          sync()
+          redraw()
+        }
+        canvas.focus()
+      }
+      return button
+    })
+    el('#destinations').replaceChildren(...buttons)
+    if (!travel.open) travel.showModal()
+  }
+  destination.onchange = () => showMap(Number(destination.value))
+  el('#teleport').onclick = () => showMap(aisle)
+  el('#travel .close').onclick = () => travel.close()
+
   resize()
   window.addEventListener('resize', resize)
-  el('.brand').onclick = reset
+  el('.brand').onclick = () => {
+    if (prefs.catalogMode) library.browse(false)
+    else reset()
+  }
   const keys = new Set<string>(),
     joy = new T.Vector2()
   let down: { id: number; x: number; y: number; px: number; py: number; moved: boolean } | undefined
@@ -250,15 +537,23 @@ async function start() {
     updateCamera()
     return store?.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
   }
-  function highlight(tape?: T.Mesh, x = 0, y = 0) {
-    const changed = tape !== hover
+  function pickClerk(x: number, y: number) {
+    updateCamera()
+    return (
+      store?.pickClerk(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)) ??
+      false
+    )
+  }
+  function highlight(tape?: T.Mesh, x = 0, y = 0, clerk = false) {
+    const changed = tape !== hover || clerk !== hoverClerk
     if (changed) {
       hover = tape
+      hoverClerk = clerk
       store?.highlightTape(tape)
       redraw()
     }
-    hint.hidden = !tape
-    canvas.style.cursor = tape ? 'pointer' : down ? 'grabbing' : 'grab'
+    hint.hidden = !tape && !clerk
+    canvas.style.cursor = tape || clerk ? 'pointer' : down ? 'grabbing' : 'grab'
     if (tape) {
       const item = collection.items[tape.userData.id]
       if (!item) {
@@ -272,26 +567,39 @@ async function start() {
       }
       hint.style.left = Math.min(x + 16, innerWidth - hintWidth - 8) + 'px'
       hint.style.top = Math.min(y + 16, innerHeight - hintHeight - 8) + 'px'
+    } else if (clerk) {
+      if (changed) {
+        hint.textContent = 'Ask the clerk for a pick'
+        hintWidth = hint.offsetWidth
+        hintHeight = hint.offsetHeight
+      }
+      hint.style.left = Math.min(x + 16, innerWidth - hintWidth - 8) + 'px'
+      hint.style.top = Math.min(y + 16, innerHeight - hintHeight - 8) + 'px'
     }
   }
   canvas.onpointerdown = (e) => {
-    if (down || e.button !== 0) return
+    if (down || e.button !== 0 || prefs.catalogMode) return
     canvas.setPointerCapture(e.pointerId)
     down = { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, moved: false }
     highlight()
   }
   canvas.onpointermove = (e) => {
+    if (prefs.catalogMode) return
     const x = e.clientX,
       y = e.clientY
     if (!down) {
-      if (e.pointerType === 'mouse') highlight(pick(x, y), x, y)
+      if (e.pointerType === 'mouse') {
+        const hit = pick(x, y)
+        if (hit) highlight(hit, x, y, false)
+        else highlight(undefined, x, y, pickClerk(x, y))
+      }
       return
     }
     if (e.pointerId !== down.id) return
     if (Math.hypot(x - down.x, y - down.y) > 5) down.moved = true
     if (!down.moved) return
-    yaw += (x - down.px) * 0.0045
-    pitch += (y - down.py) * 0.0037
+    yaw += (x - down.px) * 0.0045 * prefs.sensitivity
+    pitch += (y - down.py) * 0.0037 * prefs.sensitivity
     redraw()
     down.px = x
     down.py = y
@@ -303,13 +611,15 @@ async function start() {
     down = undefined
     highlight()
   }
-  // Wait for the browser's click so a touch's compatibility click cannot
-  // fall through onto the newly opened case.
   canvas.onclick = (e) => {
-    if (!tapped) return
+    if (!tapped || prefs.catalogMode) return
     tapped = false
     const hit = pick(e.clientX, e.clientY)
-    if (hit) library.openTape(hit.userData.id)
+    if (hit) {
+      library.openTape(hit.userData.id)
+      return
+    }
+    if (pickClerk(e.clientX, e.clientY)) openClerkPick()
   }
   canvas.onpointercancel = () => {
     down = undefined
@@ -338,6 +648,7 @@ async function start() {
     if (stick.hasPointerCapture(e.pointerId)) joystick(e)
   }
   stick.onlostpointercapture = release
+
   window.addEventListener('keydown', (e) => {
     if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
     const k = movementKey(e)
@@ -346,23 +657,29 @@ async function start() {
       library.browse(false)
       return
     }
+    if (k === 'm' && !prefs.catalogMode) {
+      e.preventDefault()
+      showMap(aisle)
+      return
+    }
     const activeEl = document.activeElement
     const interactive =
       activeEl instanceof HTMLElement &&
       !!activeEl.closest('a, button, input, select, textarea, [role="button"]')
-    if (k === 'enter' && !e.repeat && !interactive) {
-      // Prevent Enter from also activating the newly focused dialog close button.
+    if (k === 'enter' && !e.repeat && !interactive && !prefs.catalogMode) {
       e.preventDefault()
       const hit = pick(innerWidth / 2, innerHeight / 2)
       if (hit) library.openTape(hit.userData.id)
       return
     }
-    if (k === 'home') {
+    if (k === 'home' && !prefs.catalogMode) {
       e.preventDefault()
       reset()
     }
-    keys.add(k)
-    schedule()
+    if (!prefs.catalogMode) {
+      keys.add(k)
+      schedule()
+    }
   })
   window.addEventListener('keyup', (e) => {
     keys.delete(movementKey(e))
@@ -375,27 +692,68 @@ async function start() {
     tapped = false
     highlight()
   })
+
+  // Optional gamepad support (only polls when at least one controller is connected).
+  let gamepadsConnected = 0
+  const prevButtons = new Map<number, boolean>()
+  function updateGamepadCount() {
+    const pads = navigator.getGamepads?.() ?? []
+    gamepadsConnected = [...pads].filter(Boolean).length
+    if (gamepadsConnected > 0) schedule()
+  }
+  window.addEventListener('gamepadconnected', updateGamepadCount)
+  window.addEventListener('gamepaddisconnected', updateGamepadCount)
+
+  function pollGamepad() {
+    if (!gamepadsConnected) return { dx: 0, dz: 0, turn: 0, tilt: 0 }
+    const pad = [...(navigator.getGamepads?.() ?? [])].find(Boolean)
+    if (!pad) {
+      gamepadsConnected = 0
+      return { dx: 0, dz: 0, turn: 0, tilt: 0 }
+    }
+    const deadzone = (v: number) => (Math.abs(v) > 0.18 ? v : 0)
+    const dx = deadzone(pad.axes[0] ?? 0)
+    const dz = deadzone(pad.axes[1] ?? 0)
+    const turn = -deadzone(pad.axes[2] ?? 0)
+    const tilt = -deadzone(pad.axes[3] ?? 0)
+
+    const pressed = (idx: number) => {
+      const now = Boolean(pad.buttons[idx]?.pressed)
+      const was = prevButtons.get(idx) ?? false
+      prevButtons.set(idx, now)
+      return now && !was
+    }
+    if (pressed(0)) {
+      if (el<HTMLDialogElement>('#inspect').open) el('#flip').click()
+      else if (!library.active() && !prefs.catalogMode) {
+        const hit = pick(innerWidth / 2, innerHeight / 2)
+        if (hit) library.openTape(hit.userData.id)
+      }
+    }
+    if (pressed(1)) {
+      const openDialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+      openDialog?.close()
+    }
+    if (pressed(2) && !library.active()) library.browse(false)
+    if (pressed(3) && !library.active() && !prefs.catalogMode) showMap(aisle)
+    if (pressed(4) && !library.active() && !prefs.catalogMode) el('#aislePrev').click()
+    if (pressed(5) && !library.active() && !prefs.catalogMode) el('#aisleNext').click()
+
+    return { dx, dz, turn, tilt }
+  }
+
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
   let last = 0,
     lastShopperFrame = 0,
     rafId = 0
-  const people = el('#people')
-  let showPeople = !matchMedia('(prefers-reduced-motion: reduce)').matches
-  function showShoppers(show: boolean) {
-    showPeople = show
-    people.title = show ? 'Hide shoppers' : 'Show shoppers'
-    people.setAttribute('aria-pressed', String(show))
-    redraw()
-  }
-  showShoppers(showPeople)
-  people.onclick = () => showShoppers(!showPeople)
   let samples = 0,
     elapsed = 0
+
   function needsLoop() {
-    if (contextLost || document.hidden) return false
+    if (contextLost || document.hidden || prefs.catalogMode) return false
     if (dirty) return true
     if (library.active()) return false
-    return showPeople || keys.size > 0 || joy.lengthSq() > 0
+    return showPeople || keys.size > 0 || joy.lengthSq() > 0 || gamepadsConnected > 0
   }
   schedule = () => {
     if (rafId || !needsLoop()) return
@@ -405,7 +763,10 @@ async function start() {
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.addEventListener('close', schedule)
   }
-  document.addEventListener('visibilitychange', schedule)
+  document.addEventListener('visibilitychange', () => {
+    audio.setHidden(document.hidden)
+    schedule()
+  })
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     contextLost = true
@@ -422,25 +783,27 @@ async function start() {
     sync()
     redraw()
   })
+
   function frame(t: number) {
     rafId = 0
-    if (contextLost) return
+    if (contextLost || prefs.catalogMode) return
     const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
     last = t
-    if (library.active() && (hover || keys.size || joy.lengthSq())) {
+    const gp = pollGamepad()
+    if (library.active() && (hover || hoverClerk || keys.size || joy.lengthSq())) {
       keys.clear()
       release()
       highlight()
     }
-    const dx = axis('d', 'a') + joy.x,
-      dz = axis('s', 'w') + joy.y
-    const turn = axis('arrowleft', 'arrowright'),
-      tilt = axis('arrowup', 'arrowdown')
+    const dx = axis('d', 'a') + joy.x + gp.dx,
+      dz = axis('s', 'w') + joy.y + gp.dz
+    const turn = axis('arrowleft', 'arrowright') + gp.turn,
+      tilt = axis('arrowup', 'arrowdown') + gp.tilt
     if (dx || dz || turn || tilt) {
       highlight()
       dirty = true
-      yaw += turn * 1.9 * dt
-      pitch += tilt * 1.4 * dt
+      yaw += turn * 1.9 * prefs.sensitivity * dt
+      pitch += tilt * 1.4 * prefs.sensitivity * dt
       const distance = (dt * 2.15) / Math.max(1, Math.hypot(dx, dz))
       store?.move(
         camera.position,
@@ -449,8 +812,6 @@ async function start() {
       )
       if (collection.floor) {
         sync(true)
-        // Adjust only during continuous input. Idle frames and background tabs
-        // do not indicate how quickly we can draw the store.
         elapsed += dt
         if (++samples === 12) {
           const fps = elapsed > 0 ? samples / elapsed : 60
@@ -480,13 +841,17 @@ async function start() {
     }
     if (needsLoop()) rafId = requestAnimationFrame(frame)
   }
+
   reset()
   frame(performance.now())
   // Start network timeouts after WebGL has finished compiling the initial scene.
   setupPlex()
   loadPreLoginDiscovery()
+  if (initialInvite) library.setInvite(initialInvite)
+  else if (prefs.catalogMode && !library.active()) library.browse(false)
   el('#loading').hidden = true
 }
+
 start().catch((error) => {
   console.error(error)
   el('#loading p').textContent = 'Couldn’t open the store. Reload to try again.'

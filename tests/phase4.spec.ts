@@ -51,7 +51,13 @@ const sampleFeed = {
     },
   ],
   popularMovies: [
-    { rank: 1, title: 'Dune: Part Two', year: '2024', mediaType: 'movie', guids: ['imdb://tt15239678', 'tmdb://693134'] },
+    {
+      rank: 1,
+      title: 'Dune: Part Two',
+      year: '2024',
+      mediaType: 'movie',
+      guids: ['imdb://tt15239678', 'tmdb://693134'],
+    },
     { rank: 2, title: 'Legacy Classic', year: '1995', mediaType: 'movie', guids: ['imdb://tt0113277'] },
     { rank: 3, title: 'Title Only Match', year: '1999', mediaType: 'movie', guids: ['tmdb://999999'] },
   ],
@@ -362,8 +368,22 @@ test('Plex Home profile switch with PIN isolates data and expired/revoked sessio
     route.fulfill({
       json: {
         users: [
-          { id: 1, uuid: 'admin-uuid', title: 'Admin User', admin: true, restricted: false, protected: false },
-          { id: 2, uuid: 'kids-uuid', title: 'Kids Profile', admin: false, restricted: true, protected: true },
+          {
+            id: 1,
+            uuid: 'admin-uuid',
+            title: 'Admin User',
+            admin: true,
+            restricted: false,
+            protected: false,
+          },
+          {
+            id: 2,
+            uuid: 'kids-uuid',
+            title: 'Kids Profile',
+            admin: false,
+            restricted: true,
+            protected: true,
+          },
         ],
       },
     }),
@@ -387,7 +407,14 @@ test('Plex Home profile switch with PIN isolates data and expired/revoked sessio
     const token = route.request().headers()['x-plex-token']
     if (token === 'kids-token') {
       return route.fulfill({
-        json: [{ ...devices[0], name: 'Kids Server', clientIdentifier: 'kids-srv', accessToken: 'kids-srv-tok' }],
+        json: [
+          {
+            ...devices[0],
+            name: 'Kids Server',
+            clientIdentifier: 'kids-srv',
+            accessToken: 'kids-srv-tok',
+          },
+        ],
       })
     }
     return route.fulfill({ json: devices })

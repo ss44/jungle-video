@@ -28,7 +28,7 @@ export const colors = [
   '#e52f24',
   '#ffd281',
 ]
-function grain(c: Context, n: number, range: number) {
+export function grain(c: Context, n: number, range: number) {
   const { width: w, height: h } = c.canvas
   const image = c.getImageData(0, 0, w, h)
   const data = image.data
