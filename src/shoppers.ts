@@ -65,13 +65,16 @@ export function shoppers(scene: T.Scene) {
     parent.add(g)
     return g
   }
+  const outfits = [
+    ['#ba7656', '#241921', '#1bb4a0', '#34416d', '#ffbe46'],
+    ['#f7bd92', '#763d2f', '#b53152', '#425888', '#fff4cf'],
+    ['#865339', '#231831', '#f9b52f', '#233051', '#3182b8'],
+  ] as const
+  const heights = [1, 0.94, 1.05] as const
   function person(route: Stop[], index: number) {
-    const [skin, hair, shirt, pants, accent] = [
-      ['#ba7656', '#241921', '#1bb4a0', '#34416d', '#ffbe46'],
-      ['#f7bd92', '#763d2f', '#b53152', '#425888', '#fff4cf'],
-      ['#865339', '#231831', '#f9b52f', '#233051', '#3182b8'],
-    ][index]
-    const root = joint(people, route[0][0], 0, route[0][1])
+    const [skin, hair, shirt, pants, accent] = outfits[index % outfits.length]!
+    const start = route[0]!
+    const root = joint(people, start[0], 0, start[1])
     const shade = new T.Mesh(
       new T.PlaneGeometry(0.99, 0.72),
       new T.MeshBasicMaterial({
@@ -86,7 +89,7 @@ export function shoppers(scene: T.Scene) {
     shade.position.y = 0.015
     root.add(shade)
     const body = joint(root, 0, 0, 0)
-    body.scale.setScalar([1, 0.94, 1.05][index])
+    body.scale.setScalar(heights[index % heights.length]!)
     part(body, pants, 0, 0.819, 0, 0.388, 0.19, 0.242)
     part(body, shirt, 0, 1.136, 0, 0.432, 0.505, 0.276)
     part(body, shirt, 0, 1.36, 0, 0.478, 0.161, 0.307, true)
@@ -137,14 +140,14 @@ export function shoppers(scene: T.Scene) {
       knees.push(knee)
     }
     let stop = 0,
-      wait = route[0][3],
+      wait = start[3],
       stride = 0,
       speed = 0
-    root.rotation.y = route[0][2]
+    root.rotation.y = start[2]
     return (dt: number, camera: T.Vector3) => {
       const near = Math.hypot(camera.x - root.position.x, camera.z - root.position.z)
       root.visible = near > 0.88
-      const [x, z, look] = route[stop]
+      const [x, z, look] = route[stop]!
       const dx = x - root.position.x,
         dz = z - root.position.z,
         d = Math.hypot(dx, dz)
@@ -160,7 +163,7 @@ export function shoppers(scene: T.Scene) {
         stride += step * 5.65
       } else if ((wait -= dt) <= 0) {
         stop = (stop + 1) % route.length
-        wait = route[stop][3]
+        wait = route[stop]![3]
       }
       const swing = Math.sin(stride) * speed
       body.position.y = 0.026 * Math.abs(swing)
@@ -168,9 +171,9 @@ export function shoppers(scene: T.Scene) {
       head.rotation.x = (1 - speed) * 0.16
       for (let i = 0; i < 2; i++) {
         const f = i === 0 ? swing : -swing
-        legs[i].rotation.x = f * 0.39
-        knees[i].rotation.x = Math.max(0, -f) * 0.29
-        arms[i].rotation.x = -0.31 * f - (i === 1 ? 0.34 * (1 - speed) : 0)
+        legs[i]!.rotation.x = f * 0.39
+        knees[i]!.rotation.x = Math.max(0, -f) * 0.29
+        arms[i]!.rotation.x = -0.31 * f - (i === 1 ? 0.34 * (1 - speed) : 0)
       }
     }
   }

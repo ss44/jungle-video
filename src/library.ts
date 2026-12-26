@@ -1,5 +1,7 @@
 import type { Collection } from './collection'
-import { genre, shelfNames } from './floor'
+import type { Movie } from './catalog'
+import type { PlexMovie } from './plex'
+import { genre, mediaLabel, shelfNames } from './floor'
 import { saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
@@ -12,6 +14,16 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   const input = el<HTMLInputElement>('#field input')
   const directory = el<HTMLSelectElement>('#directory')
   const locate = el('#locate')
+  const searchIndex = new WeakMap<Movie | PlexMovie, string>()
+  function haystack(item: Movie | PlexMovie) {
+    let text = searchIndex.get(item)
+    if (text === undefined) {
+      const edition = 'edition' in item ? item.edition : undefined
+      text = [item.title, item.year, item.genre, edition].filter(Boolean).join(' ').toLowerCase()
+      searchIndex.set(item, text)
+    }
+    return text
+  }
   function visit(aisle: number, id?: number) {
     inspect.close()
     library.close()
@@ -45,18 +57,22 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
         directory.add(option, options.get(after) ?? null)
         options.set(i, option)
       }
-      const type = items[0].type === 'show' ? 'TV' : 'Movies'
-      option.text = `Aisle ${i + 1} · ${type} · ${genre(items)} · ${items[0].title} – ${items.at(-1)!.title}`
+      const first = items[0]!
+      const last = items[items.length - 1]!
+      const range = first === last ? first.title : `${first.title} – ${last.title}`
+      option.text = `Aisle ${i + 1} · ${mediaLabel(items)} · ${genre(items)} · ${range}`
     }
   }
-  let current = 0,
+  let current = collection.order[0] ?? 0,
     onlySaved = false,
     order = collection.order,
     page = 0
   let grid: AbortController | undefined, detail: AbortController | undefined
-  const key = (id: number) => (collection.connection ? collection.items[id]?.key : String(id))
+  const key = (id: number): string | undefined =>
+    collection.connection ? collection.items[id]?.key : collection.items[id] ? String(id) : undefined
   function updateSaved() {
-    const active = collection.saved.has(key(current))
+    const idKey = key(current)
+    const active = idKey !== undefined && collection.saved.has(idKey)
     el('#count').textContent = collection.saved.size ? String(collection.saved.size) : ''
     el('#save span').textContent = active ? 'In my list' : 'Add to list'
     el('#save').classList.toggle('saved', active)
@@ -70,17 +86,20 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     el('.synopsis').scrollTop = 0
   }
   function openTape(id: number) {
-    detail?.abort()
-    detail = new AbortController()
-    current = id
     const m = collection.items[id]
+    if (!m) return
+    const nextDetail = new AbortController()
+    const prevDetail = detail
+    detail = nextDetail
+    current = id
     const draw = () => {
       const { cover, spine } = collection.tape(id)
       el('.front').style.backgroundImage = 'url(' + cover.image.toDataURL('image/jpeg', 0.93) + ')'
       el('.edge').style.backgroundImage = 'url(' + spine.image.toDataURL('image/jpeg', 0.92) + ')'
     }
     draw()
-    collection.posters([id], draw, detail.signal)
+    collection.posters([id], draw, nextDetail.signal)
+    prevDetail?.abort()
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
     locate.hidden = !collection.floor || !jump
     if (collection.floor && jump) {
@@ -90,7 +109,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     }
     el('.spec').textContent = el('.meta').textContent = [
       m.year,
-      collection.connection && collection.items[id].edition,
+      collection.connection && collection.items[id]?.edition,
       m.genre,
       m.rating,
       m.runtime,
@@ -98,7 +117,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       .filter(Boolean)
       .join('  ·  ')
     el('.synopsis').textContent = m.summary
-    viewing.show(collection, id, detail.signal)
+    viewing.show(collection, id, nextDetail.signal)
     inspect.scrollTop = 0
     for (const button of ['#prev', '#next']) el(button).hidden = order.length <= 1
     flip(false)
@@ -111,13 +130,14 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     const results = el('#results')
     const query = input.value.trim().toLowerCase()
     const ids = collection.order.filter((id) => {
-      if (onlySaved) return collection.saved.has(key(id))
-      if (!query) return true
       const m = collection.items[id]
-      return [m.title, m.year, m.genre, collection.connection ? collection.items[id].edition : null]
-        .join(' ')
-        .toLowerCase()
-        .includes(query)
+      if (!m) return false
+      if (onlySaved) {
+        const idKey = key(id)
+        return idKey !== undefined && collection.saved.has(idKey)
+      }
+      if (!query) return true
+      return haystack(m).includes(query)
     })
     const pages = Math.ceil(ids.length / pageSize)
     page = Math.max(0, Math.min(pages - 1, page))
@@ -134,24 +154,29 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     )
       return
     displayed = visible
-    grid?.abort()
-    grid = new AbortController()
+    const prevGrid = grid
+    const nextGrid = new AbortController()
+    grid = nextGrid
     results.replaceChildren()
     const images = new Map<number, HTMLImageElement>()
     const draw = (id: number) => {
-      images.get(id)!.src = collection.tape(id).cover.image.toDataURL('image/jpeg', 0.87)
+      const img = images.get(id)
+      if (!img) return
+      img.src = collection.tape(id).cover.image.toDataURL('image/jpeg', 0.87)
     }
     visible.forEach((id) => {
+      const item = collection.items[id]
+      if (!item) return
       const button = document.createElement('button')
       const img = new Image()
       images.set(id, img)
       draw(id)
       img.alt = ''
-      button.append(img, collection.items[id].title)
+      button.append(img, item.title)
       if (collection.connection) {
-        const item = collection.items[id]
+        const plexItem = collection.items[id]
         const note = document.createElement('small')
-        note.textContent = [item.year, item.edition].filter(Boolean).join(' · ')
+        note.textContent = [plexItem?.year, plexItem?.edition].filter(Boolean).join(' · ')
         if (note.textContent) button.append(note)
       }
       button.onclick = () => {
@@ -160,7 +185,9 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       }
       results.append(button)
     })
-    collection.posters(visible, draw, grid.signal)
+    // Register the new page's artwork references before releasing the previous page so shared covers stay cached.
+    collection.posters(visible, draw, nextGrid.signal)
+    prevGrid?.abort()
     if (!changed) library.scrollTop = 0
     if (!ids.length) {
       const p = document.createElement('p')
@@ -179,19 +206,24 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     el('#sessionNote').textContent = collection.remember
       ? 'Saved on this device for this server.'
       : 'Saved for this tab’s session.'
-    el('#sessionNote').hidden = !collection.server || !list
+    el('#sessionNote').hidden = !collection.connection || !list
     el('#catalogTools').hidden = !collection.connection || list
     updateDirectory()
     renderResults()
-    library.showModal()
+    if (!library.open) library.showModal()
     if (!list) input.focus()
   }
   const toggle = () => flip(!el('#case').classList.contains('flipped'))
-  const skip = (d: number) => openTape(order[(order.indexOf(current) + d + order.length) % order.length])
+  const skip = (d: number) => {
+    if (order.length <= 1) return
+    const nextId = order[(order.indexOf(current) + d + order.length) % order.length]
+    if (nextId !== undefined) openTape(nextId)
+  }
   el('#flip').onclick = el('#case').onclick = toggle
   el('#save').onclick = () => {
     const saved = collection.saved,
       id = key(current)
+    if (id === undefined) return
     if (saved.has(id)) saved.delete(id)
     else saved.add(id)
     if (
@@ -201,7 +233,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     ) {
       el('#sessionNote').textContent = 'Browser storage is full. This change is saved for this tab only.'
     }
-    if (!collection.server)
+    if (!collection.connection)
       try {
         localStorage.setItem('aisle95:list', JSON.stringify([...saved].map(Number)))
       } catch {}
@@ -222,30 +254,51 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   inspect.onclose = () => {
     if (inspect.open) return
     detail?.abort()
+    detail = undefined
     order = collection.order
     if (library.open && onlySaved) renderResults()
   }
   library.onclose = () => {
     if (library.open) return
     grid?.abort()
+    grid = undefined
+    displayed = []
     options.clear()
     directory.replaceChildren()
     el('#results').replaceChildren()
   }
+  let inspectBackdropDown = false
+  inspect.onpointerdown = (e) => {
+    inspectBackdropDown = e.target === inspect
+  }
   inspect.onclick = (e) => {
-    if (e.target === inspect) inspect.close()
+    if (inspectBackdropDown && e.target === inspect) inspect.close()
+    inspectBackdropDown = false
+  }
+  let libraryBackdropDown = false
+  library.onpointerdown = (e) => {
+    libraryBackdropDown = e.target === library
   }
   library.onclick = (e) => {
-    if (e.target !== library) return
+    const startedOnBackdrop = libraryBackdropDown
+    libraryBackdropDown = false
+    if (!startedOnBackdrop || e.target !== library) return
     const r = library.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
       library.close()
   }
   inspect.onkeydown = (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
-    if (e.key === 'ArrowRight') skip(1)
-    if (e.key === 'ArrowLeft') skip(-1)
-    if (e.key.toLowerCase() === 'f') toggle()
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      skip(1)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      skip(-1)
+    } else if (e.key.toLowerCase() === 'f') {
+      toggle()
+    }
   }
   el('#openDirectory').onclick = () => {
     browse(false)
@@ -275,9 +328,19 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       updateSaved()
     },
     setCollection(next: Collection) {
+      detail?.abort()
+      detail = undefined
+      grid?.abort()
+      grid = undefined
+      displayed = []
+      if (inspect.open) inspect.close()
       collection = next
-      current = 0
+      current = next.order[0] ?? 0
       order = next.order
+      if (library.open) {
+        updateDirectory()
+        renderResults()
+      }
       updateSaved()
     },
   }

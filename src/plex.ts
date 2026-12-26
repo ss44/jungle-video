@@ -1,3 +1,4 @@
+import ipaddr from 'ipaddr.js'
 import type { Movie } from './catalog'
 
 const product = 'Aisle 95'
@@ -16,7 +17,14 @@ function deviceId() {
   return id
 }
 let client: string
-export class PlexError extends Error {}
+export class PlexError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message)
+  }
+}
 export type Server = {
   name: string
   clientIdentifier: string
@@ -92,11 +100,18 @@ export async function request(
   })
   if (!response.ok) {
     if (response.status === 401 || response.status === 403)
-      throw new PlexError('Plex denied access. Sign out and reconnect, or choose another server.')
-    if (response.status === 429) throw new PlexError('Plex is busy. Wait a minute and try again.')
+      throw new PlexError(
+        'Plex denied access. Sign out and reconnect, or choose another server.',
+        response.status,
+      )
+    if (response.status === 429)
+      throw new PlexError('Plex is busy. Wait a minute and try again.', response.status)
     if (response.status === 404 && url.startsWith(pins))
-      throw new PlexError('This sign-in expired. Please start again.')
-    throw new PlexError('Plex returned an error (' + response.status + '). Please try again.')
+      throw new PlexError('This sign-in expired. Please start again.', response.status)
+    throw new PlexError(
+      'Plex returned an error (' + response.status + '). Please try again.',
+      response.status,
+    )
   }
   return response
 }
@@ -104,9 +119,27 @@ export async function request(
 const pendingLogin = 'aisle95:pending-login'
 const returnHash = '#plex-return'
 
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 async function checkPin(id: number, signal: AbortSignal) {
-  const result = await (await request(pins + '/' + id, signal)).json()
-  if (typeof result.authToken === 'string' && result.authToken) return result.authToken as string
+  const result = await (await request(pins + '/' + id, signal)).json().catch(() => null)
+  if (typeof result?.authToken === 'string' && result.authToken) return result.authToken as string
 }
 
 export function takeLogin() {
@@ -118,9 +151,14 @@ export function takeLogin() {
     if (!saved) return null
     const pending = JSON.parse(saved)
     if (
+      pending &&
+      typeof pending === 'object' &&
       Number.isSafeInteger(pending.id) &&
+      pending.id > 0 &&
+      Number.isFinite(pending.deadline) &&
       pending.deadline > Date.now() &&
-      typeof pending.client === 'string'
+      typeof pending.client === 'string' &&
+      pending.client.length > 0
     ) {
       client = pending.client
       return pending.id as number
@@ -139,9 +177,23 @@ export async function completeLogin(id: number | null, signal: AbortSignal) {
 }
 
 export async function beginLogin(signal: AbortSignal) {
-  const pin = await (await request(pins + '?strong=true', signal, undefined, { method: 'POST' })).json()
+  const pin = await (
+    await request(pins + '?strong=true', signal, undefined, { method: 'POST' })
+  )
+    .json()
+    .catch(() => null)
   signal.throwIfAborted()
-  if (!Number.isSafeInteger(pin.id) || !pin.code || !pin.expiresIn)
+  if (
+    !pin ||
+    typeof pin !== 'object' ||
+    !Number.isSafeInteger(pin.id) ||
+    pin.id <= 0 ||
+    typeof pin.code !== 'string' ||
+    !pin.code ||
+    typeof pin.expiresIn !== 'number' ||
+    !Number.isFinite(pin.expiresIn) ||
+    pin.expiresIn <= 0
+  )
     throw new PlexError('Plex did not return a sign-in code.')
   const params = new URLSearchParams({
     clientID: client,
@@ -164,8 +216,7 @@ export async function beginLogin(signal: AbortSignal) {
     url: auth + params,
     async finish() {
       while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        signal.throwIfAborted()
+        await wait(1500, signal)
         const token = await checkPin(pin.id, signal)
         if (token) return token
       }
@@ -204,16 +255,38 @@ function secureOrigin(uri: string) {
   }
 }
 
-function localHost(host: string) {
-  const name = host.toLowerCase().replace(/^\[|\]$|\.$/g, '')
-  if (/(^|\.)(localhost|local)$/.test(name)) return true
-  // Plex encodes the address in the first label of its HTTPS hostnames.
-  const address = name.endsWith('.plex.direct') ? name.split('.')[0].replaceAll('-', '.') : name
-  if (address === '::1' || address === '..1') return true
-  return (
-    /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\./.test(address) ||
-    /^(?:f[cd][\da-f]{2}|fe[89ab][\da-f])[:.]/.test(address)
-  )
+function isNonPublicIp(candidate: string): boolean | undefined {
+  if (ipaddr.IPv4.isValidFourPartDecimal(candidate)) {
+    return ipaddr.IPv4.parse(candidate).range() !== 'unicast'
+  }
+  if (ipaddr.IPv6.isValid(candidate)) {
+    const ip = ipaddr.IPv6.parse(candidate)
+    return ip.isIPv4MappedAddress() ? ip.toIPv4Address().range() !== 'unicast' : ip.range() !== 'unicast'
+  }
+  if (ipaddr.isValid(candidate)) {
+    return ipaddr.process(candidate).range() !== 'unicast'
+  }
+  return undefined
+}
+
+export function localHost(host: string) {
+  const name = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+  if (!name) return true
+  const directIp = isNonPublicIp(name)
+  if (directIp !== undefined) return directIp
+  if (!name.includes('.') || /(^|\.)(localhost|local|lan|home|internal|arpa)$/.test(name)) return true
+  if (name.endsWith('.plex.direct')) {
+    const label = name.split('.')[0]
+    if (!label) return true
+    const ipv4 = isNonPublicIp(label.replaceAll('-', '.'))
+    if (ipv4 !== undefined) return ipv4
+    const ipv6 = isNonPublicIp(label.replaceAll('-', ':'))
+    if (ipv6 !== undefined) return ipv6
+  }
+  return false
 }
 
 export function serverRoutes(server: Server) {
@@ -276,12 +349,47 @@ async function verifyIdentity(server: Server, origin: string, local: boolean, si
     if (result.status !== 204) throw err
     return
   }
-  const machine = text.trimStart().startsWith('<')
-    ? new DOMParser()
-        .parseFromString(text, 'application/xml')
-        .documentElement.getAttribute('machineIdentifier')
-    : JSON.parse(text).MediaContainer?.machineIdentifier
+  const trimmed = text.trimStart()
+  let machine: string | null | undefined
+  if (trimmed.startsWith('<')) {
+    const doc = new DOMParser().parseFromString(trimmed, 'application/xml')
+    if (doc.querySelector('parsererror') || doc.documentElement.tagName !== 'MediaContainer')
+      throw new Error('Unexpected identity response')
+    machine = doc.documentElement.getAttribute('machineIdentifier')
+  } else {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(trimmed)
+    } catch {
+      throw new Error('Unexpected identity response')
+    }
+    const container =
+      parsed && typeof parsed === 'object'
+        ? (parsed as { MediaContainer?: unknown }).MediaContainer
+        : null
+    if (!container || typeof container !== 'object') throw new Error('Unexpected identity response')
+    machine = (container as { machineIdentifier?: string }).machineIdentifier
+  }
   if (machine !== server.clientIdentifier) throw new PlexError(mismatch)
+}
+
+export async function fetchSections(
+  server: Server,
+  origin: string,
+  local: boolean,
+  signal: AbortSignal,
+): Promise<Section[]> {
+  const response = await request(origin + '/library/sections', signal, server.accessToken, { local })
+  const parsed = await response.json().catch(() => null)
+  const container: Container | undefined =
+    parsed && typeof parsed === 'object'
+      ? (parsed as { MediaContainer?: Container }).MediaContainer
+      : undefined
+  if (!container || typeof container !== 'object')
+    throw new PlexError('The server returned an unreadable library list.')
+  return (container.Directory ?? []).filter(
+    (s) => (s.type === 'movie' || s.type === 'show') && /^\d+$/.test(s.key),
+  )
 }
 
 async function tryConnection(
@@ -292,13 +400,7 @@ async function tryConnection(
 ): Promise<Connection> {
   await verifyIdentity(server, origin, local, signal)
   try {
-    const response = await request(origin + '/library/sections', signal, server.accessToken, {
-      local,
-    })
-    const container: Container = (await response.json()).MediaContainer
-    const sections = (container.Directory ?? []).filter(
-      (s) => ['movie', 'show'].includes(s.type) && /^\d+$/.test(s.key),
-    )
+    const sections = await fetchSections(server, origin, local, signal)
     return { server, origin, local, sections }
   } catch (err) {
     signal.throwIfAborted()
@@ -410,12 +512,21 @@ async function* pages(connection: Connection, path: string, signal: AbortSignal)
       connection.server.accessToken,
       { timeout: 30000, local: connection.local },
     )
-    const container: Container = (await response.json()).MediaContainer
-    const rows = container.Metadata ?? []
+    const parsed = await response.json().catch(() => null)
+    const container: Container | undefined =
+      parsed && typeof parsed === 'object'
+        ? (parsed as { MediaContainer?: Container }).MediaContainer
+        : undefined
+    if (!container || typeof container !== 'object')
+      throw new PlexError('The server returned an unreadable library page.')
+    const rows = Array.isArray(container.Metadata) ? container.Metadata : []
+    const totalSize =
+      container.totalSize != null && Number.isFinite(Number(container.totalSize))
+        ? Number(container.totalSize)
+        : undefined
     signal.throwIfAborted()
     if (!rows.length) {
-      if (offset < (container.totalSize ?? 0))
-        throw new PlexError('The server returned an incomplete library.')
+      if (offset < (totalSize ?? 0)) throw new PlexError('The server returned an incomplete library.')
       break
     }
     const batch = rows.filter((row) => {
@@ -426,9 +537,9 @@ async function* pages(connection: Connection, path: string, signal: AbortSignal)
     })
     if (!batch.length)
       throw new PlexError('The server repeated a page. Refresh this library to continue.')
-    yield { batch, total: container.totalSize }
+    yield { batch, total: totalSize }
     offset += rows.length
-    if (container.totalSize != null ? offset >= container.totalSize : rows.length < size) break
+    if (totalSize != null ? offset >= totalSize : rows.length < size) break
     signal.throwIfAborted()
   }
 }
@@ -439,14 +550,20 @@ export async function* readLibrary(connection: Connection, section: Section, sig
   }
 }
 
+function parseIndex(value: unknown, fallback: number) {
+  if (value === undefined || value === null || value === '') return fallback
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
+}
+
 export async function episodes(connection: Connection, key: string, signal: AbortSignal) {
   const entries: Episode[] = []
   for await (const { batch } of pages(connection, '/library/metadata/' + key + '/allLeaves', signal)) {
     for (const row of batch)
       entries.push({
         ...video(row, connection),
-        season: Number(row.parentIndex ?? 1),
-        number: Number(row.index ?? entries.length + 1),
+        season: parseIndex(row.parentIndex, 1),
+        number: parseIndex(row.index, entries.length + 1),
         summary: row.summary || '',
         lastViewed: Number(row.lastViewedAt) || 0,
       })
@@ -472,7 +589,8 @@ export async function getPoster(connection: Connection, thumb: string, signal: A
         local: connection.local,
       })
       const blob = await response.blob()
-      if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(blob.type)) continue
+      const mime = (blob.type.split(';')[0] ?? '').trim().toLowerCase()
+      if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(mime)) continue
       return await createImageBitmap(blob)
     } catch {
       signal.throwIfAborted()

@@ -6,6 +6,7 @@ import {
   serverRoutes,
   discover,
   connect,
+  fetchSections,
   readLibrary,
   type PlexMovie,
   PlexError,
@@ -35,10 +36,13 @@ export function setupAccount(
   const signOut = el('#signOut')
   const persist = el<HTMLInputElement>('#remember')
   const notice = el('#notice')
+  const noticeText = el('#noticeText')
+  const dismissNotice = el('#dismissNotice')
   const pendingChoice = 'aisle95:remember-login'
   let token = '',
     savedServer: string | undefined,
-    keep = false
+    keep = false,
+    connected = false
   let operation = new AbortController()
   let importing: AbortController | undefined
   const locations = new Map<string, Map<string, number>>()
@@ -51,6 +55,11 @@ export function setupAccount(
     stock.hidden = !busy && !incomplete
   }
   const lists = new Map<string, Set<string>>()
+  function clearPendingChoice() {
+    try {
+      sessionStorage.removeItem(pendingChoice)
+    } catch {}
+  }
   function action(text: string, run: () => void, description?: string) {
     const button = document.createElement('button')
     const name = document.createElement('strong')
@@ -69,6 +78,7 @@ export function setupAccount(
     status.textContent = message
     options.replaceChildren()
     link.hidden = progress.hidden = el('#rememberChoice').hidden = true
+    link.onclick = null
     progress.removeAttribute('value')
     link.removeAttribute('href')
     signOut.hidden = !token
@@ -89,7 +99,7 @@ export function setupAccount(
     try {
       await task(signal)
     } catch (err) {
-      if (signal.aborted) return
+      if (signal.aborted || operation.signal !== signal) return
       render(
         'Couldn’t connect',
         err instanceof PlexError
@@ -99,24 +109,26 @@ export function setupAccount(
       action('Try again', retry)
       if (back) action('Back', back)
     } finally {
-      if (!signal.aborted) progress.hidden = true
+      if (operation.signal === signal && !signal.aborted) progress.hidden = true
     }
   }
   function approved(granted: string, save: boolean) {
     forget()
+    clearPendingChoice()
     token = granted
     keep = save && remember({ token })
     if (save && !keep) warn('Browser storage is unavailable. This sign-in will last for this tab only.')
     servers(true)
   }
   function warn(message: string) {
-    notice.textContent = message
+    noticeText.textContent = message
     notice.hidden = false
   }
   function login() {
     void run('Sign in with Plex', 'Getting a private sign-in link…', async (signal) => {
       const pin = await beginLogin(signal)
       signal.throwIfAborted()
+      signal.addEventListener('abort', clearPendingChoice, { once: true })
       link.href = pin.url
       link.hidden = el('#rememberChoice').hidden = false
       link.target = pin.finish ? '_blank' : '_self'
@@ -142,8 +154,11 @@ export function setupAccount(
       signal.throwIfAborted()
       const previous = available.find((s) => s.clientIdentifier === savedServer)
       if (automatic && (previous || available.length === 1)) {
-        select(previous ?? available[0], false, !!previous)
-        return
+        const chosen = previous ?? available[0]
+        if (chosen) {
+          select(chosen, false, !!previous)
+          return
+        }
       }
       status.textContent = available.length
         ? 'Select a server to load all movie and TV libraries.'
@@ -182,35 +197,35 @@ export function setupAccount(
     )
   }
   async function load(connection: Connection, signal: AbortSignal, restore: boolean) {
-    const { server, sections } = connection
-    if (!sections.length) throw new PlexError('No movie or TV libraries are available on this server.')
+    const { server } = connection
+    if (!connection.sections.length)
+      throw new PlexError('No movie or TV libraries are available on this server.')
     const key = server.clientIdentifier
     if (!lists.has(key)) lists.set(key, keep ? favorites(key) : new Set())
     if (!locations.has(key)) locations.set(key, new Map())
-    if (importing) {
-      importing.abort()
-      report('Import incomplete. Open search to refresh.', false, true)
-    }
     const next = plexCollection(connection, locations.get(key)!, lists.get(key)!, keep)
     let entered = false
     function apply(items: PlexMovie[]) {
       const changed = next.floor.stock(items)
       if (!entered) {
+        // Only cancel a previous server's background import once the new server has titles ready.
+        importing?.abort()
         // Keep the scan alive when the first batch closes the sign-in dialog.
         importing = operation
         operation = new AbortController()
         entered = true
+        connected = true
         if (keep && !remember({ token, server: key })) {
           next.remember = keep = false
           warn('Your browser couldn’t save this session. You can still browse this tab.')
         }
-        el('#plex span').textContent = server.name
+        el('#plex span').textContent = server.name || 'My Plex'
         el('#plex').title = 'Refresh libraries or change Plex server'
         refresh.onclick = () => {
           importing?.abort()
           importing = new AbortController()
           notice.hidden = true
-          void scan(importing.signal)
+          void scan(importing.signal, undefined, true)
         }
         panel.close()
         enter(next)
@@ -220,16 +235,28 @@ export function setupAccount(
       }
     }
 
-    async function scan(active: AbortSignal, cached?: PlexMovie[]) {
+    async function scan(active: AbortSignal, cached?: PlexMovie[], refreshSections = false) {
       const seen = new Set<string>()
       const failed: string[] = []
+      let authFailure: PlexError | undefined
       function batch(items: PlexMovie[]) {
         for (const item of items) seen.add(item.key)
         apply(items)
       }
       try {
         if (cached) batch(cached)
-        else
+        else {
+          if (refreshSections) {
+            report('Checking libraries…', true)
+            connection.sections = await fetchSections(
+              server,
+              connection.origin,
+              connection.local,
+              active,
+            )
+            active.throwIfAborted()
+          }
+          const sections = connection.sections
           for (const [index, section] of sections.entries()) {
             active.throwIfAborted()
             let count = 0
@@ -258,17 +285,22 @@ export function setupAccount(
               }
             } catch (error) {
               active.throwIfAborted()
+              if (error instanceof PlexError && (error.status === 401 || error.status === 403))
+                authFailure ??= error
               if (!entered && sections.length === 1) throw error
               failed.push(section.title)
             }
           }
+        }
         active.throwIfAborted()
-        if (!entered)
+        if (!entered) {
+          if (authFailure && failed.length === connection.sections.length) throw authFailure
           throw new PlexError(
             failed.length
               ? 'Couldn’t load the libraries. Check your access in Plex Web and retry.'
               : 'All movie and TV libraries are empty.',
           )
+        }
         if (failed.length) {
           report('Import incomplete. Open search to refresh.', false, true)
           warn('Couldn’t load ' + failed.join(', ') + '. Open search to retry.')
@@ -285,7 +317,7 @@ export function setupAccount(
             !cached &&
             !cacheCatalog(
               connection,
-              next.order.map((id) => next.items[id]),
+              next.order.map((id) => next.items[id]).filter((item): item is PlexMovie => !!item),
             )
           )
             warn('Your catalog is too large to save. It will reload from Plex next time.')
@@ -295,6 +327,8 @@ export function setupAccount(
         if (active.aborted) return
         if (!entered) throw error
         report('Import incomplete. Open search to refresh.', false, true)
+        if (error instanceof PlexError && (error.status === 401 || error.status === 403))
+          warn(error.message)
       } finally {
         if (importing?.signal === active) importing = undefined
       }
@@ -335,20 +369,21 @@ export function setupAccount(
     if (token) servers()
     else login()
   }
-  notice.onclick = () => {
+  dismissNotice.onclick = () => {
     notice.hidden = true
   }
   el('#account .close').onclick = () => panel.close()
   panel.onclose = () => {
     operation.abort()
     options.replaceChildren()
+    link.onclick = null
     link.removeAttribute('href')
-    if (token && el('#plex span').textContent === 'Sign in with Plex')
-      el('#plex span').textContent = 'My Plex'
+    if (token && !connected) el('#plex span').textContent = 'My Plex'
   }
   signOut.onclick = () => {
     operation.abort()
     importing?.abort()
+    clearPendingChoice()
     token = ''
     forget()
     location.reload()

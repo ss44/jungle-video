@@ -4,7 +4,7 @@ import { episodes, suggestedEpisode, type Episode, type Video, type PlexMovie } 
 import type { Collection } from './collection'
 
 export function timestamp(ms: number) {
-  const seconds = Math.floor(ms / 1000)
+  const seconds = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0
   const two = (n: number) => String(n).padStart(2, '0')
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor(seconds / 60) % 60
@@ -58,13 +58,15 @@ export function setupViewing() {
     if (!collection.connection) return
     const { connection } = collection
     const item = collection.items[id]
-    const tv = item.type === 'show'
-    nativeLink(connection.server.clientIdentifier, item)
-    watch.href = item.url
+    if (!item) return
+    const targetItem = item
+    const tv = targetItem.type === 'show'
+    nativeLink(connection.server.clientIdentifier, targetItem)
+    watch.href = targetItem.url
     watch.textContent = tv ? 'Open series in Plex Web' : 'Open in Plex Web'
     series.hidden = retry.hidden = state.hidden = true
-    playbackProgress(tv ? undefined : item)
-    remote(connection, signal, tv ? undefined : item, timestamp(item.offset))
+    playbackProgress(tv ? undefined : targetItem)
+    remote(connection, signal, tv ? undefined : targetItem, timestamp(targetItem.offset))
     if (!tv) return
     if (!remembered.has(collection)) remembered.set(collection, new Map())
     const history = remembered.get(collection)!
@@ -74,7 +76,7 @@ export function setupViewing() {
       state.textContent = 'Loading episodes…'
       let entries: Episode[]
       try {
-        entries = await episodes(connection, item.key, signal)
+        entries = await episodes(connection, targetItem.key, signal)
       } catch {
         if (signal.aborted) return
         state.textContent = 'Episodes unavailable. Check your connection or open the series in Plex Web.'
@@ -90,14 +92,16 @@ export function setupViewing() {
       series.hidden = false
       state.hidden = true
       const seasons = [...new Set(entries.map((e) => e.season))]
-      const recommended = suggestedEpisode(entries)
+      const rec = suggestedEpisode(entries)
+      if (!rec) return
+      const recommended = rec
       const watched = entries.filter((e) => e.watched).length
       el('#seriesProgress').textContent = watched + ' / ' + entries.length + ' watched'
       season.replaceChildren(
         ...seasons.map((n) => new Option(n === 0 ? 'Specials' : 'Season ' + n, String(n))),
       )
       function select(e: Episode) {
-        history.set(item.key, e.key)
+        history.set(targetItem.key, e.key)
         episode.value = e.key
         watch.href = e.url
         watch.textContent = 'Open episode in Plex Web'
@@ -128,10 +132,16 @@ export function setupViewing() {
         )
         select(e)
       }
-      season.onchange = () => choose(entries.find((e) => e.season === Number(season.value))!)
-      episode.onchange = () => select(entries.find((e) => e.key === episode.value)!)
+      season.onchange = () => {
+        const match = entries.find((e) => e.season === Number(season.value))
+        if (match) choose(match)
+      }
+      episode.onchange = () => {
+        const match = entries.find((e) => e.key === episode.value)
+        if (match) select(match)
+      }
       next.onclick = () => choose(recommended)
-      choose(entries.find((e) => e.key === history.get(item.key)) ?? recommended)
+      choose(entries.find((e) => e.key === history.get(targetItem.key)) ?? recommended)
     }
     retry.onclick = load
     void load()

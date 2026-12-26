@@ -57,7 +57,10 @@
         <div id="stick" aria-label="Move"><div></div></div>
         <span>Drag to look · Tap a tape</span>
       </div>
-      <button id="notice" role="status" title="Dismiss" hidden></button>
+      <div id="notice" hidden>
+        <span id="noticeText" role="status"></span>
+        <button id="dismissNotice" type="button" aria-label="Dismiss" title="Dismiss">×</button>
+      </div>
       <div id="loading">
         <div class="brand"><img src="/src/assets/mark.svg?inline" alt="" />AISLE<span>95</span></div>
         <p>Opening the store…</p>
@@ -84,9 +87,9 @@
       <div id="options"></div>
       <button id="signOut" hidden>Sign out of Aisle 95</button>
     </dialog>
-    <dialog id="library">
+    <dialog id="library" aria-labelledby="libraryTitle">
       <div class="top">
-        <h1>Search tapes</h1>
+        <h1 id="libraryTitle">Search tapes</h1>
         <button class="close" aria-label="Close library"><i data-lucide="x"></i></button>
       </div>
       <label id="field"

@@ -58,6 +58,10 @@ label svg,
   user-select: none;
   outline: none;
 }
+#world:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
 .shade {
   pointer-events: none;
   background:
@@ -196,7 +200,6 @@ kbd {
   align-items: center;
   background: #0b1328;
 }
-[hidden],
 #loading[hidden],
 #field[hidden],
 #touchControls {
@@ -441,14 +444,22 @@ h1 {
   }
   #list {
     padding: 0 10px;
-    gap: 5px;
+    gap: 0;
+    font-size: 0;
+  }
+  #count,
+  #controls,
+  #screen,
+  #plex svg {
+    display: none;
+  }
+  #plex {
+    padding: 0 10px;
     font-size: 14px;
+    gap: 2px;
   }
-  #count {
-    display: none;
-  }
-  #controls {
-    display: none;
+  #plex span {
+    max-width: 25vw;
   }
   #touchControls {
     display: flex;
@@ -498,9 +509,6 @@ h1 {
   }
 }
 @media (max-width: 365px) {
-  #screen {
-    display: none;
-  }
   #results {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -668,32 +676,6 @@ h1 {
 .meta {
   max-width: 90vw;
 }
-@media (max-width: 720px), (pointer: coarse) {
-  #aisles {
-    top: 68px;
-    right: 16px;
-    height: 38px;
-    font-size: 14px;
-  }
-  #plex {
-    padding: 0 10px;
-    font-size: 14px;
-    gap: 2px;
-  }
-  #plex span {
-    max-width: 25vw;
-  }
-  #list {
-    font-size: 0;
-    gap: 0;
-  }
-  #screen {
-    display: none;
-  }
-  #plex svg {
-    display: none;
-  }
-}
 @media (max-width: 460px) {
   #plex span {
     max-width: 110px;
@@ -745,6 +727,12 @@ h1 {
   #aisles {
     top: 65px;
     right: 60px;
+    height: 38px;
+    font-size: 14px;
+  }
+  #stockStatus {
+    top: 110px;
+    right: 14px;
   }
 }
 
@@ -1061,15 +1049,24 @@ h1 {
   left: 50%;
   transform: translateX(-50%);
   max-width: min(480px, 90vw);
+  display: flex;
+  align-items: center;
+  gap: 12px;
   background: var(--glass);
   border: var(--line);
-  padding: 12px 18px;
+  padding: 12px 14px 12px 18px;
   border-radius: 12px;
 }
-#notice::after {
-  content: '×';
+#dismissNotice {
   color: var(--gold);
   font-size: 20px;
+  line-height: 1;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+}
+#dismissNotice:hover {
+  background: #26375a;
 }
 .no-webgl #loading progress {
   display: none;
@@ -1136,10 +1133,4 @@ h1 {
 #refresh:disabled {
   opacity: 0.5;
   cursor: wait;
-}
-@media (max-width: 720px), (pointer: coarse) {
-  #stockStatus {
-    top: 110px;
-    right: 14px;
-  }
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { Floor, fixtures, spacing } from '../src/floor'
+import { Floor, fixtures, mediaLabel, spacing } from '../src/floor'
 import type { PlexMovie } from '../src/plex'
 
 function titles(size: number) {
@@ -46,4 +46,19 @@ test('refresh and re-entry preserve slots and reuse only confirmed vacancies', (
   next.stock([...items.slice(1).reverse(), { ...items[0], key: 'new' }])
   expect(next.items[0].key).toBe('new')
   expect(next.locate(slots.get('80')!)).toEqual(location)
+})
+
+test('occupied aisle helpers skip vacated aisles and label mixed aisles accurately', () => {
+  const floor = new Floor('movie')
+  const items = titles(60)
+  floor.stock(items)
+  // Vacate every item in Aisle 0 (0..47), leaving only Aisle 1 (48..59).
+  floor.finish(new Set(items.slice(48).map((i) => i.key)))
+  expect(floor.contents(0)).toHaveLength(0)
+  expect(floor.firstOccupied()).toBe(1)
+  expect(floor.stepOccupied(1, -1)).toBeUndefined()
+  expect(floor.stepOccupied(0, 1)).toBe(1)
+  expect(mediaLabel([{ type: 'movie' } as PlexMovie])).toBe('Movies')
+  expect(mediaLabel([{ type: 'show' } as PlexMovie])).toBe('TV')
+  expect(mediaLabel([{ type: 'movie' } as PlexMovie, { type: 'show' } as PlexMovie])).toBe('Movies & TV')
 })

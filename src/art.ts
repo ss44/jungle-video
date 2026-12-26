@@ -30,12 +30,26 @@ export const colors = [
 ]
 function grain(c: Context, n: number, range: number) {
   const { width: w, height: h } = c.canvas
+  const image = c.getImageData(0, 0, w, h)
+  const data = image.data
+  const maxDelta = Math.round(255 * range)
   for (let i = 0; i < n; i++) {
-    c.fillStyle = Math.random() > 0.5 ? '#fff' : '#000'
-    c.globalAlpha = Math.random() * range
-    c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2)
+    const x = (Math.random() * w) | 0
+    const y = (Math.random() * h) | 0
+    const alpha = Math.random() * range
+    const target = Math.random() > 0.5 ? 255 : 0
+    const delta = Math.round((target === 255 ? maxDelta : -maxDelta) * (alpha / range))
+    const size = Math.random() > 0.5 ? 2 : 1
+    for (let dy = 0; dy < size && y + dy < h; dy++) {
+      for (let dx = 0; dx < size && x + dx < w; dx++) {
+        const idx = ((y + dy) * w + (x + dx)) * 4
+        data[idx] = Math.max(0, Math.min(255, data[idx]! + delta))
+        data[idx + 1] = Math.max(0, Math.min(255, data[idx + 1]! + delta))
+        data[idx + 2] = Math.max(0, Math.min(255, data[idx + 2]! + delta))
+      }
+    }
   }
-  c.globalAlpha = 1
+  c.putImageData(image, 0, 0)
 }
 export function carpet() {
   const t = paint(768, 768, (c) => {
@@ -45,7 +59,7 @@ export function carpet() {
       c.save()
       c.translate(Math.random() * 768, Math.random() * 768)
       c.rotate(Math.random() * 6.28)
-      c.strokeStyle = [
+      const carpetPalette = [
         '#44588e',
         '#616195',
         '#172855',
@@ -54,7 +68,8 @@ export function carpet() {
         '#a46066',
         '#4387a1',
         '#b79366',
-      ][Math.floor(Math.random() * 8)]
+      ] as const
+      c.strokeStyle = carpetPalette[Math.floor(Math.random() * carpetPalette.length)]!
       c.lineWidth = 2
       c.beginPath()
       c.moveTo(0, 0)
@@ -133,8 +148,9 @@ export function marquee(label: string, large: boolean, scale = 1) {
     c.font = large ? '150px Anton' : '134px Anton'
     c.letterSpacing = '4px'
     const end = Math.min(w / 2 + 30, c.measureText(label).width / 2 + 52)
+    const stripeColors = ['#ffcf39', '#ff852a', '#f64030'] as const
     for (let i = 0; i < 3; i++) {
-      c.fillStyle = ['#ffcf39', '#ff852a', '#f64030'][i]
+      c.fillStyle = stripeColors[i]!
       for (const sign of [-1, 1]) c.fillRect(end * sign, i * 26 - 36, sign * (w / 2 + 30 - end), 19)
     }
     c.shadowColor = '#020e39'
@@ -144,7 +160,8 @@ export function marquee(label: string, large: boolean, scale = 1) {
     c.fillText(label, 0, 5, w - 120)
   })
 }
-export function neon(text = 'Be Kind, Rewind') {
+export function neon(text?: string) {
+  const label = text?.trim() ? text : 'Be Kind, Rewind'
   return paint(1536, 300, (c) => {
     c.font = '184px Yellowtail'
     c.textAlign = 'center'
@@ -154,7 +171,7 @@ export function neon(text = 'Be Kind, Rewind') {
     for (const b of [72, 46, 24, 12, 6, 1]) {
       c.shadowBlur = b
       if (b < 10) c.fillStyle = '#fff2ec'
-      c.fillText(text, 768, 151, 1420)
+      c.fillText(label, 768, 151, 1420)
     }
   })
 }
@@ -168,7 +185,7 @@ export async function loadCovers() {
     }),
   )
   return catalog.map(({ id, title }) => {
-    const a = atlases[Math.floor(id / 6)],
+    const a = atlases[Math.floor(id / 6)]!,
       w = a.width / 3,
       h = a.height / 2
     const cover = paint(416, 624, (c) => {
@@ -196,7 +213,7 @@ export async function loadCovers() {
       c.drawImage(cover.image, 0, 0, 128, 640)
       c.fillStyle = id === 3 ? '#fffbeb' : id === 10 ? '#ffe442' : '#070c1ad9'
       c.fillRect(0, 0, 128, 640)
-      c.fillStyle = colors[id]
+      c.fillStyle = colors[id]!
       c.font = 'bold 27px Barlow'
       c.textAlign = 'center'
       c.fillText('VHS', 64, 50)

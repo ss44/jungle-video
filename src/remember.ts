@@ -29,7 +29,12 @@ export function forget() {
 }
 export function remembered(): Session | undefined {
   const value = read(session)
-  if (typeof value?.token === 'string' && value.token) return value
+  if (
+    typeof value?.token === 'string' &&
+    value.token &&
+    (value.server === undefined || typeof value.server === 'string')
+  )
+    return { token: value.token, server: value.server }
 }
 export function remember(value: Session) {
   if (write(session, value)) return true
@@ -44,7 +49,12 @@ export function favorites(server: string): Set<string> {
   return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [])
 }
 export function saveFavorites(server: string, saved: Set<string>) {
-  return write(list + server, [...saved])
+  const items = [...saved]
+  if (write(list + server, items)) return true
+  try {
+    localStorage.removeItem(catalog)
+  } catch {}
+  return write(list + server, items)
 }
 
 function scope(connection: Connection) {
@@ -95,10 +105,12 @@ export function cacheCatalog(connection: Connection, items: PlexMovie[]) {
 }
 export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
   const data = read(catalog)
+  const age = typeof data?.time === 'number' ? Date.now() - data.time : Number.NaN
   if (
     data?.scope !== scope(connection) ||
-    !Number.isFinite(data.time) ||
-    Date.now() - data.time > 15 * 60 * 1000 ||
+    !Number.isFinite(age) ||
+    age < 0 ||
+    age > 15 * 60 * 1000 ||
     !Array.isArray(data.rows) ||
     !data.rows.length
   )
@@ -129,7 +141,9 @@ export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
       (thumb != null && typeof thumb !== 'string') ||
       (edition != null && typeof edition !== 'string') ||
       !Number.isFinite(duration) ||
+      duration < 0 ||
       !Number.isFinite(offset) ||
+      offset < 0 ||
       typeof watched !== 'boolean'
     )
       return
@@ -143,9 +157,9 @@ export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
       rating,
       runtime,
       summary,
-      thumb,
+      thumb: thumb ?? undefined,
       duration,
-      offset,
+      offset: duration && offset >= duration ? 0 : offset,
       watched,
       edition: edition ?? undefined,
       url: webLink(connection.server.clientIdentifier, key),
