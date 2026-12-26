@@ -38,10 +38,11 @@ import {
   recordStartup,
   setPerformanceDiagnostics,
 } from './diagnostics'
+import { categoryDestinations, primaryCategory, shelfNames, type CategoryDestination } from './floor'
 import { loadDiscoverySnapshot } from './discovery'
 import { parseInviteHash } from './invite'
 import { createStore } from './store'
-import { fillDirectory, setupLibrary } from './library'
+import { setupLibrary } from './library'
 import { drawMap } from './wayfinding'
 import { el } from './dom'
 
@@ -401,7 +402,7 @@ async function start() {
         library.update(changed)
         if (!context || !store) return
         if (hover) highlight()
-        if (travel.open) showMap(Number(destination.value))
+        if (travel.open) showMap()
         const floor = collection.floor
         if (floor && (aisle >= floor.count || !floor.contents(aisle).length)) jump(floor.firstOccupied())
         else {
@@ -513,59 +514,125 @@ async function start() {
 
   // Teleport map dialog (M)
   const travel = el<HTMLDialogElement>('#travel')
-  const destination = el<HTMLSelectElement>('#destination')
+  const travelCanvas = el<HTMLCanvasElement>('#travel canvas')
+  const destinationList = el('#destinations')
   bindBackdropClose(travel)
-  function showMap(index: number) {
-    if (!store) return
-    const floor = collection.floor
-    destination.hidden = !floor || floor.count < 2
-    if (floor) {
-      index = Math.max(0, Math.min(index, floor.count - 1))
-      fillDirectory(destination, floor)
-      destination.value = String(index)
-    }
-    const plan = store.plan(index)
-    const origin = store.room(index)
-    const viewer =
-      index === aisle
-        ? { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
-        : undefined
-    drawMap(el<HTMLCanvasElement>('#travel canvas').getContext('2d')!, plan, viewer)
-    const buttons = plan.racks.map((rack, shelf) => {
-      const button = document.createElement('button')
-      const code = document.createElement('b')
-      code.textContent = rack.code
-      const text = plan.demo ? rack.label : [rack.category, rack.detail].filter(Boolean).join(' · ')
-      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + text)
-      button.append(code, text)
-      button.onclick = () => {
-        travel.close()
-        audio.playEffect('teleport')
-        jump(index)
-        if (shelf && store) {
-          const room = store.room(index)
-          yaw = rack.angle
-          pitch = -0.16
-          const distance = plan.demo ? 2.32 : 1.86
-          camera.position.set(
-            room.x + rack.x + Math.sin(yaw) * distance,
-            1.55,
-            room.z + rack.z + Math.cos(yaw) * distance,
-          )
-          store.move(camera.position, 0, 0)
-          sync()
-          redraw()
-        }
-        canvas.focus()
+  function teleportToShelf(targetAisle: number, targetShelf: number, demoMode: boolean) {
+    travel.close()
+    audio.playEffect('teleport')
+    jump(targetAisle)
+    if (targetShelf && store) {
+      const room = store.room(targetAisle)
+      const rack = demoMode ? store.plan(targetAisle).racks[targetShelf] : room.racks[targetShelf]
+      if (rack) {
+        yaw = rack.angle
+        pitch = -0.16
+        const distance = demoMode ? 2.32 : 1.86
+        camera.position.set(
+          room.x + rack.x + Math.sin(yaw) * distance,
+          1.55,
+          room.z + rack.z + Math.cos(yaw) * distance,
+        )
+        store.move(camera.position, 0, 0)
+        sync()
+        redraw()
       }
+    }
+    canvas.focus()
+  }
+  function currentCategory() {
+    const floor = collection.floor
+    if (!floor || !store) return undefined
+    const items = floor.contents(aisle)
+    if (!items.length) return undefined
+    const origin = store.room(aisle)
+    const lx = camera.position.x - origin.x
+    const lz = camera.position.z - origin.z
+    let bestShelf = 0
+    let bestDist = Infinity
+    origin.racks.forEach((rack, idx) => {
+      const d = Math.hypot(lx - rack.x, lz - rack.z)
+      if (d < bestDist) {
+        bestDist = d
+        bestShelf = idx
+      }
+    })
+    const shelfItem = items.find((item) => floor.locate(item.id).shelf === bestShelf) ?? items[0]!
+    return primaryCategory(shelfItem)
+  }
+  function showMap() {
+    if (!store) return
+    const mapCtx = travelCanvas.getContext('2d')!
+    const floor = collection.floor
+    if (!floor) {
+      destinationList.classList.remove('categories')
+      const plan = store.plan(0)
+      const origin = store.room(0)
+      const viewer = { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
+      drawMap(mapCtx, plan, viewer)
+      const buttons = plan.racks.map((rack, shelf) => {
+        const button = document.createElement('button')
+        const code = document.createElement('b')
+        code.textContent = rack.code
+        button.setAttribute('aria-label', rack.label)
+        button.append(code, rack.label)
+        button.onclick = () => teleportToShelf(0, shelf, true)
+        return button
+      })
+      destinationList.replaceChildren(...buttons)
+      if (!travel.open) travel.showModal()
+      return
+    }
+    const categories = categoryDestinations(floor)
+    if (!categories.length) {
+      destinationList.replaceChildren()
+      return
+    }
+    destinationList.classList.add('categories')
+    const current = currentCategory()
+    const active = categories.find((cat) => cat.name === current) ?? categories[0]!
+
+    const renderPreview = (cat: CategoryDestination) => {
+      if (!store) return
+      const plan = store.plan(cat.aisle)
+      const origin = store.room(cat.aisle)
+      const viewer =
+        cat.aisle === aisle
+          ? { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
+          : undefined
+      const activeCode = shelfNames[cat.shelf]?.at(-1)
+      drawMap(mapCtx, plan, viewer, cat.name, activeCode)
+    }
+
+    renderPreview(active)
+
+    const buttons = categories.map((cat) => {
+      const button = document.createElement('button')
+      const name = document.createElement('span')
+      name.className = 'dest-name'
+      name.setAttribute('dir', 'auto')
+      name.textContent = cat.name
+      const count = document.createElement('small')
+      count.className = 'dest-count'
+      count.textContent = String(cat.count)
+      if (cat.name === current) button.setAttribute('aria-current', 'location')
+      button.setAttribute(
+        'aria-label',
+        `${cat.name} (${cat.count} ${cat.count === 1 ? 'title' : 'titles'})`,
+      )
+      button.append(name, count)
+      button.onmouseenter = button.onfocus = () => renderPreview(cat)
+      button.onclick = () => teleportToShelf(cat.aisle, cat.shelf, false)
       return button
     })
-    el('#destinations').replaceChildren(...buttons)
+    destinationList.replaceChildren(...buttons)
     if (!travel.open) travel.showModal()
   }
-  destination.onchange = () => showMap(Number(destination.value))
-  el('#teleport').onclick = () => showMap(aisle)
+  el('#teleport').onclick = () => showMap()
   el('#travel .close').onclick = () => travel.close()
+  travel.onclose = () => {
+    destinationList.replaceChildren()
+  }
 
   resize()
   window.addEventListener('resize', resize)
@@ -708,7 +775,7 @@ async function start() {
     }
     if (k === 'm' && !prefs.catalogMode) {
       e.preventDefault()
-      showMap(aisle)
+      showMap()
       return
     }
     const activeEl = document.activeElement
@@ -784,7 +851,7 @@ async function start() {
       openDialog?.close()
     }
     if (pressed(2) && !library.active()) library.browse(false)
-    if (pressed(3) && !library.active() && !prefs.catalogMode) showMap(aisle)
+    if (pressed(3) && !library.active() && !prefs.catalogMode) showMap()
     if (pressed(4) && !library.active() && !prefs.catalogMode) el('#aislePrev').click()
     if (pressed(5) && !library.active() && !prefs.catalogMode) el('#aisleNext').click()
 

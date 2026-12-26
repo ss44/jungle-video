@@ -21,7 +21,7 @@ function label(
 }
 
 // Same north-up diagram for the directory, wall panels and hanging ceiling sign.
-export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
+export function drawMap(c: Context, plan: Plan, viewer?: Pose, heading?: string, activeCode?: string) {
   const scaleX = plan.demo ? 23 : 30,
     scaleZ = plan.demo ? 23 : 24
   const { accent, ink } = themes[plan.theme % themes.length]!
@@ -42,7 +42,7 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
     label(c, String(aisle), px, py, 24, night, 70)
   }
   c.textAlign = 'left'
-  label(c, plan.title, 430, 55, 57, accent, 310)
+  label(c, heading || plan.title, 430, 55, 57, accent, 310)
   for (let i = 0; i < 3; i++) {
     c.fillStyle = [accent, '#ff812d', '#fe4251'][i]!
     c.fillRect(430, 100 + 7 * i, 307, 5)
@@ -50,13 +50,19 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
   plan.racks.forEach(({ x, z, angle, code, label: name, category, detail }, i) => {
     const hw = plan.demo ? (i === 0 ? 37 : 48) : 45
     const hd = 10
+    const selected = activeCode !== undefined && code === activeCode
     c.save()
     c.translate(208 + x * scaleX, 216 + z * scaleZ)
     c.rotate(-angle)
-    c.fillStyle = accent
+    c.fillStyle = selected ? paper : accent
     c.fillRect(-hw, -hd, hw * 2, hd * 2)
-    c.fillStyle = paper
+    c.fillStyle = selected ? accent : paper
     c.fillRect(-hw, hd - 3, hw * 2, 3)
+    if (selected) {
+      c.strokeStyle = '#ffffff'
+      c.lineWidth = 3
+      c.strokeRect(-hw - 3, -hd - 3, hw * 2 + 6, hd * 2 + 6)
+    }
     c.rotate(angle)
     c.textAlign = 'center'
     label(c, code, 0, 0, 19, night, 24)
@@ -91,7 +97,7 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
   if (!plan.demo)
     label(
       c,
-      viewer ? 'YOU ARE HERE' : 'M   /   TELEPORT',
+      viewer ? 'YOU ARE HERE' : heading ? plan.title : 'M   /   TELEPORT',
       430,
       395,
       18,
