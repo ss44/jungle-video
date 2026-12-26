@@ -35,6 +35,7 @@ Help different people find something to watch and control what is remembered.
 - [ ] Evaluate short-lived Plex sessions, explicit remember-device consent, device revocation, expiry and recovery. Keep transient sessions as the default.
 - [ ] Support Plex Home user switching with profile restrictions and PIN challenges. Prevent data and cache crossover on shared devices.
 - [ ] Add sorting, watched status, filters, recently added, continue watching, collections and personalized staff picks.
+- [ ] Stock the pre-login store with titles currently trending across networks and coming soon instead of the fictional demo catalog, keeping an offline fallback ([#6](https://github.com/ss44/aisle-95/issues/6)).
 - [ ] Offer opt-in saved lists across visits, with clear per-account separation, removal and deletion controls. Evaluate Plex watchlist synchronization separately.
 - [ ] Add custom server branding, including a sign over the entrance, and settings for individual libraries.
 
