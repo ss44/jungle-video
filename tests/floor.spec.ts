@@ -22,6 +22,7 @@ import {
   selectPopularPosters,
 } from '../src/layout'
 import type { PlexMovie } from '../src/plex'
+import { routes, shoppers } from '../src/shoppers'
 
 function titles(size: number) {
   return Array.from(
@@ -119,6 +120,32 @@ test('shopper obstacle resolution pushes shoppers clear of angled generated rack
   const pos = { x: 0, z: -0.38 }
   resolveShopperPosition(pos, [{ x: 0, z: -0.38, w: 3.16, d: 0.74, a: 0 }], 0.45)
   expect(Math.abs(pos.z + 0.38)).toBeGreaterThanOrEqual(0.74 / 2 + 0.44)
+})
+
+test('a shopper turns away from a blocking shelf and continues to the next stop', () => {
+  const scene = new T.Scene()
+  const animate = shoppers(scene, new T.Texture())
+  const layout = new Layout(() => 0)
+  layout.extend(3)
+  const room = layout.rooms[2]
+  const shopper = scene.children[0]?.children.at(-1)?.children[0]
+  const next = routes[2]?.[1]
+  if (!room || !shopper || !next) throw Error('Missing shopper, route or room')
+
+  // The third shopper starts behind the showcase and heads for its front.
+  const shelf = { x: room.x, z: room.z + fixtures[0]!.z, w: 3.16, d: 0.74, a: 0 }
+  const camera = new T.Vector3()
+  function walk(frames: number) {
+    for (let i = 0; i < frames; i++) animate(1 / 30, camera, true, layout.rooms, 2, 3, [shelf])
+  }
+  walk(30)
+  expect(shopper.position.z).toBeCloseTo(-1.25, 1)
+  expect(Math.cos(shopper.rotation.y)).toBeGreaterThan(0.9)
+  walk(30)
+  expect(shopper.position.z).toBeLessThan(-1.7)
+  expect(Math.cos(shopper.rotation.y)).toBeLessThan(-0.9)
+  walk(100)
+  expect(Math.hypot(shopper.position.x - next[0], shopper.position.z - next[1])).toBeLessThan(0.06)
 })
 
 test('titles are grouped by primary category and sorted alphabetically within each category', () => {

@@ -995,7 +995,7 @@ export function createStore(collection: Collection, redraw: () => void) {
     disposeGroup(scene, retained)
     shared.neon.dispose()
   }
-  const animate = shoppers(scene)
+  const animate = shoppers(scene, shared.soft)
   return {
     scene,
     pick,
