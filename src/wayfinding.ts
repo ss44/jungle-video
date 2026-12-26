@@ -1,4 +1,5 @@
 import { grain, paint } from './art'
+import { crossingZ, demoSize, depth, laneX, rackSize, sectionSize, spacing } from './floor'
 import { themes, type Plan, type Pose } from './layout'
 
 type Context = CanvasRenderingContext2D
@@ -22,8 +23,8 @@ function label(
 
 // Same north-up diagram for the directory, wall panels and hanging ceiling sign.
 export function drawMap(c: Context, plan: Plan, viewer?: Pose, heading?: string, activeCode?: string) {
-  const scaleX = plan.demo ? 23 : 30,
-    scaleZ = plan.demo ? 23 : 24
+  const scaleX = 326 / (plan.demo ? demoSize : spacing),
+    scaleZ = 336 / (plan.demo ? demoSize : depth)
   const { accent, ink } = themes[plan.theme % themes.length]!
   c.fillStyle = night
   c.fillRect(0, 0, 768, 432)
@@ -35,8 +36,8 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose, heading?: string,
   c.textAlign = 'center'
   label(c, 'N', 65, 30, 19, paper, 28)
   for (const { x, z, aisle } of plan.exits) {
-    const px = 208 + x * 162 + (z ? 2.5 * scaleX : 0),
-      py = 216 + z * 167 + (x ? 3.35 * scaleZ : 0)
+    const px = 208 + x * 162 + (z ? laneX * scaleX : 0),
+      py = 216 + z * 167 + (x ? crossingZ * scaleZ : 0)
     c.fillStyle = accent
     c.fillRect(px - 40, py - 17, 80, 34)
     label(c, String(aisle), px, py, 24, night, 70)
@@ -48,8 +49,9 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose, heading?: string,
     c.fillRect(430, 100 + 7 * i, 307, 5)
   }
   plan.racks.forEach(({ x, z, angle, code, label: name, category, detail }, i) => {
-    const hw = plan.demo ? (i === 0 ? 37 : 48) : 45
-    const hd = 10
+    const size = plan.demo && i > 0 ? sectionSize : rackSize
+    const hw = (size.width * scaleX) / 2
+    const hd = (size.headerDepth * scaleZ) / 2
     const selected = activeCode !== undefined && code === activeCode
     c.save()
     c.translate(208 + x * scaleX, 216 + z * scaleZ)
@@ -109,8 +111,8 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose, heading?: string,
 export function guide(plan: Plan) {
   const { ink, accent } = themes[plan.theme % themes.length]!
   const w = plan.demo ? 768 : 640,
-    h = plan.demo ? 768 : 800
-  const unit = w / (plan.demo ? 14.4 : 9.6)
+    h = plan.demo ? 768 : Math.round((w * depth) / spacing)
+  const unit = w / (plan.demo ? demoSize : spacing)
   return paint(w, h, (c) => {
     c.fillStyle = ink
     c.fillRect(0, 0, w, h)
@@ -149,22 +151,18 @@ export function guide(plan: Plan) {
     c.lineWidth = 6
     if (plan.style === 'island' || plan.style === 'courtyard') {
       c.strokeRect(-2.15 * unit, -2.25 * unit, 4.3 * unit, 2.85 * unit)
-    } else if (plan.style === 'alcove') {
-      c.strokeRect(-3.45 * unit, -4.0 * unit, 4.7 * unit, 3.25 * unit)
-    } else if (plan.style === 'corridor') {
-      c.strokeRect(-3.55 * unit, -3.9 * unit, 3.6 * unit, 3.15 * unit)
-    } else if (plan.style === 'alcoves') {
-      c.strokeRect(-6.5 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
-      c.strokeRect(2.4 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
-    } else if (plan.style === 'gondola') {
-      c.strokeRect(-5.1 * unit, -1.05 * unit, 2.65 * unit, 5.2 * unit)
-      c.strokeRect(2.4 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
+    } else if (plan.style === 'alcove' || plan.style === 'corridor') {
+      c.strokeRect(-2.15 * unit, -4.6 * unit, 4.3 * unit, 3.2 * unit)
+    } else if (plan.style === 'alcoves' || plan.style === 'gondola') {
+      if (plan.style === 'gondola') c.strokeRect(-6 * unit, -1.6 * unit, 2.8 * unit, 5.2 * unit)
+      else c.strokeRect(-6.8 * unit, 0.6 * unit, 4.4 * unit, 2.35 * unit)
+      c.strokeRect(2.4 * unit, 0.6 * unit, 4.4 * unit, 2.35 * unit)
     }
     c.restore()
     // A carpet runner links the entrances via the open crossing in front of the center rack.
-    const crossing = 3.35 * unit
+    const crossing = crossingZ * unit
     for (const { x, z, aisle } of plan.exits) {
-      const lane = z ? 2.5 * unit : (x * w) / 2
+      const lane = z ? laneX * unit : (x * w) / 2
       const end = z ? (z * h) / 2 : crossing
       c.beginPath()
       c.moveTo(0, crossing)

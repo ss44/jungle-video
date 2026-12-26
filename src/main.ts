@@ -31,6 +31,7 @@ import { demo, discoveryCollection, type Collection } from './collection'
 import { loadDiscoverySnapshot } from './discovery'
 import {
   categoryDestinations,
+  crossingZ,
   findGenreSpot,
   primaryCategory,
   randomGenreSpot,
@@ -326,7 +327,6 @@ async function start() {
           store = createStore(collection, redraw)
           const spot = next.floor ? randomGenreSpot(next.floor) : undefined
           initialGenre = spot?.genre
-          selectedCategory = spot?.genre
           if (spot) faceShelf(spot.aisle, spot.shelf)
           else jump(next.floor.firstOccupied())
         } else library.browse(false)
@@ -411,7 +411,6 @@ async function start() {
   }
   function jump(index: number, id?: number) {
     initialGenre = undefined
-    selectedCategory = undefined
     const count = Math.max(1, collection.floor?.count ?? 1)
     aisle = T.MathUtils.clamp(index, 0, count - 1)
     reset()
@@ -463,6 +462,7 @@ async function start() {
   }
   function reset() {
     if (!store) return
+    selectedCategory = initialGenre
     const origin = store.room(aisle)
     camera.position.set(
       origin.x,
@@ -470,7 +470,7 @@ async function start() {
       origin.z +
         Math.min(
           5.1,
-          Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
+          Math.max(crossingZ, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
         ),
     )
     sync()
@@ -519,6 +519,10 @@ async function start() {
     if (!floor || !store) return undefined
     const items = floor.contents(aisle)
     if (!items.length) return undefined
+    // Facing a shelf can put the camera closer to the shelf behind it.
+    // Keep the chosen category until the viewer moves or resets.
+    if (selectedCategory && items.some((item) => primaryCategory(item) === selectedCategory))
+      return selectedCategory
     const origin = store.room(aisle)
     const lx = camera.position.x - origin.x
     const lz = camera.position.z - origin.z
@@ -532,8 +536,6 @@ async function start() {
       }
     })
     const shelfItems = items.filter((item) => floor.locate(item.id).shelf === bestShelf)
-    if (selectedCategory && shelfItems.some((item) => primaryCategory(item) === selectedCategory))
-      return selectedCategory
     const shelfItem = shelfItems[0] ?? items[0]!
     return primaryCategory(shelfItem)
   }

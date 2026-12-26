@@ -1,4 +1,14 @@
-import { depth, fixtures, spacing, alphabetical, categorySummary, range, type Floor } from './floor'
+import {
+  depth,
+  fixtures,
+  rackSize,
+  sectionSize,
+  spacing,
+  alphabetical,
+  categorySummary,
+  range,
+  type Floor,
+} from './floor'
 import type { Collection } from './collection'
 import { catalog } from './catalog'
 
@@ -18,53 +28,55 @@ export type DemoLayout = { style: DemoFloorplanStyle; sections: DemoSection[] }
 
 const halfPi = Math.PI / 2
 
-// Every shelf uses strict orthogonal angles (0, ±π/2, π). Store character comes
-// from distinct walkable floorplan geometries rather than crooked fixtures.
+// Reuse the same bays across styles. Only paired shelves touch, with their
+// headers meeting over a closed back and end panels spanning the join.
+const demoSides = [
+  { x: -6.4, z: -2, angle: halfPi },
+  { x: 6.4, z: -2, angle: -halfPi },
+] as const
+const demoRear = [
+  { x: -3.2, z: -6.4, angle: 0 },
+  { x: 3.2, z: -6.4, angle: 0 },
+] as const
+const demoFront = [
+  { x: -4.6, z: 3.45, angle: Math.PI },
+  { x: 4.6, z: 3.45, angle: Math.PI },
+] as const
+const gondola = { x: -4.1, z: 1, angle: halfPi }
+
 export const demoFloorplans: Record<DemoFloorplanStyle, readonly Pose[]> = {
-  classic: [
-    { x: -5.65, z: -1.95, angle: halfPi },
-    { x: 5.65, z: -1.95, angle: -halfPi },
-    { x: -5.65, z: 4.15, angle: halfPi },
-    { x: 5.65, z: 4.15, angle: -halfPi },
-    { x: -2.85, z: -6.0, angle: 0 },
-    { x: 2.85, z: -6.0, angle: 0 },
-  ],
-  alcoves: [
-    { x: -5.75, z: -1.8, angle: halfPi },
-    { x: 5.75, z: -1.8, angle: -halfPi },
-    { x: -4.55, z: 3.85, angle: Math.PI },
-    { x: 4.55, z: 3.85, angle: Math.PI },
-    { x: -2.85, z: -6.0, angle: 0 },
-    { x: 2.85, z: -6.0, angle: 0 },
-  ],
+  classic: [...demoSides, { ...demoSides[0], z: 4.4 }, { ...demoSides[1], z: 4.4 }, ...demoRear],
+  alcoves: [...demoSides, ...demoFront, ...demoRear],
   gondola: [
-    { x: -3.3, z: 1.55, angle: halfPi },
-    { x: -4.24, z: 1.55, angle: -halfPi },
-    { x: 5.75, z: -1.8, angle: -halfPi },
-    { x: 4.55, z: 3.85, angle: Math.PI },
-    { x: -2.85, z: -6.0, angle: 0 },
-    { x: 2.85, z: -6.0, angle: 0 },
+    gondola,
+    { ...gondola, x: gondola.x - sectionSize.headerDepth, angle: -halfPi },
+    demoSides[1],
+    demoFront[1],
+    ...demoRear,
   ],
 }
 
+const [showcase, left, right] = fixtures
+const rear = { x: 0, z: -3.85, angle: 0 }
+const reverse = { ...showcase, z: showcase.z - rackSize.headerDepth, angle: Math.PI }
+
+// Keep both crossing lanes clear regardless of where the store turns next.
 export const plexFloorplans: Record<FloorplanStyle, readonly [Pose, Pose, Pose]> = {
-  gallery: [
-    { ...fixtures[0]! },
-    { x: -3.75, z: -2.25, angle: halfPi },
-    { x: 3.75, z: -2.25, angle: -halfPi },
-  ],
-  island: [
-    { ...fixtures[0]! },
-    { x: 0, z: -1.28, angle: Math.PI },
-    { x: 3.75, z: -2.25, angle: -halfPi },
-  ],
-  alcove: [{ ...fixtures[0]! }, { x: -0.8, z: -4.45, angle: 0 }, { x: -3.75, z: -1.9, angle: halfPi }],
-  corridor: [{ ...fixtures[0]! }, { x: -1.8, z: -4.35, angle: 0 }, { x: 3.85, z: -2.6, angle: -halfPi }],
-  courtyard: [
-    { ...fixtures[0]! },
-    { x: 0, z: -1.28, angle: Math.PI },
-    { x: -3.75, z: -2.25, angle: halfPi },
-  ],
+  gallery: fixtures,
+  island: [showcase, reverse, right],
+  alcove: [showcase, rear, left],
+  corridor: [showcase, rear, right],
+  courtyard: [showcase, reverse, left],
+}
+
+export function aislePillars(style: Plan['style'], rackCount: number) {
+  const pillar = (x: number, z: number) => ({ x, z, width: 0.32, depth: 0.32 })
+  if (style === 'alcove') return [pillar(right.x, rear.z)]
+  if ((style === 'island' || style === 'courtyard') && rackCount >= 2) {
+    const x = style === 'island' ? left.x : right.x
+    return [pillar(x, rear.z), pillar(x, 1.6)]
+  }
+  return []
 }
 
 const demoStyles: readonly DemoFloorplanStyle[] = ['classic', 'alcoves', 'gondola']
@@ -265,7 +277,7 @@ export function floorPlan(
       demo: true,
       style: demoStyle,
       exits: [],
-      racks: [{ ...fixtures[0]!, label: centerLabel }, ...sections].map((rack, i) => ({
+      racks: [{ ...showcase, label: centerLabel }, ...sections].map((rack, i) => ({
         x: rack.x,
         z: rack.z,
         angle: rack.angle,

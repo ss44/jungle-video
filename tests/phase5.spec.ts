@@ -224,6 +224,10 @@ test('initial Plex load drops into a random genre aisle across multi-genre libra
 test('teleport lists only categories for one-click navigation instead of raw aisles', async ({
   page,
 }) => {
+  // In the alcove the camera lands closer to the showcase behind it than to the rear shelf.
+  await page.addInitScript(() => {
+    Math.random = () => 0.35
+  })
   await mock(page, undefined, true)
   const metadata = [
     ...Array.from({ length: 60 }, (_, i) => ({
