@@ -3,6 +3,7 @@ import * as T from 'three'
 import { hasPairedBack, stockConcessionSlot } from '../src/concessions'
 import {
   Floor,
+  categoryDestinations,
   categorySummary,
   findGenreSpot,
   fixtures,
@@ -303,4 +304,47 @@ test('hasPairedBack identifies back-to-back gondolas and stockConcessionSlot pop
   }
   geo.dispose()
   mat.dispose()
+})
+
+test('categoryDestinations returns one entry per category pointing to its starting aisle and shelf', () => {
+  const floor = new Floor('movie')
+  const items: PlexMovie[] = [
+    ...Array.from({ length: 60 }, (_, i) => ({
+      key: String(i + 1),
+      type: 'movie',
+      title: `Action ${String(i + 1).padStart(2, '0')}`,
+      genre: 'Action',
+      id: -1,
+    })),
+    ...Array.from({ length: 12 }, (_, i) => ({
+      key: String(100 + i),
+      type: 'movie',
+      title: `Comedy ${i + 1}`,
+      genre: 'Comedy',
+      id: -1,
+    })),
+    ...Array.from({ length: 40 }, (_, i) => ({
+      key: String(200 + i),
+      type: 'movie',
+      title: `Drama ${i + 1}`,
+      genre: 'Drama',
+      id: -1,
+    })),
+  ] as PlexMovie[]
+  floor.stock(items)
+
+  const destinations = categoryDestinations(floor)
+  expect(destinations.map((d) => ({ name: d.name, count: d.count }))).toEqual([
+    { name: 'Action', count: 60 },
+    { name: 'Comedy', count: 12 },
+    { name: 'Drama', count: 40 },
+  ])
+  for (const dest of destinations) {
+    const loc = floor.locate(dest.firstId)
+    expect(dest.aisle).toBe(loc.aisle)
+    expect(dest.shelf).toBe(loc.shelf)
+  }
+  expect(destinations[0]!.aisle).toBe(0)
+  expect(destinations[1]!.aisle).toBe(1)
+  expect(destinations[2]!.aisle).toBe(1)
 })

@@ -138,21 +138,35 @@ test('Plex sections fetch popular wall posters from their category and teleport 
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const posterUrls: string[] = []
-  await mock(page, undefined, true)
-  // Create 2 full aisles of Action movies where the top-rated popular Action titles live on
-  // Aisle 2 (indices 48..59) so Aisle 1's wall posters are guaranteed to fetch from them.
-  const metadata = Array.from({ length: 60 }, (_, i) => {
-    const key = String(1000 + i)
-    const highPop = i >= 48
-    return {
-      ratingKey: key,
-      title: highPop ? `Zeta Blockbuster ${i}` : `Action Film ${String(i + 1).padStart(2, '0')}`,
-      year: highPop ? 2024 : 1995,
-      Genre: [{ tag: 'Action' }],
-      audienceRating: highPop ? 9.6 : 4.5,
-      thumb: `/library/metadata/${key}/thumb/1`,
-    }
+  await page.addInitScript(() => {
+    // Start deterministically in Action on Aisle 1 to verify Aisle 1 wall posters fetch from Aisle 2.
+    Math.random = () => 0.1
   })
+  await mock(page, undefined, true)
+  // Create 2 aisles: 48 low-rated Action movies on Aisle 1, 12 top-rated Action movies on
+  // Aisle 2 Shelf A (so Aisle 1 wall posters fetch from them), plus 12 Sci-Fi movies on Aisle 2 Shelf B.
+  const metadata = [
+    ...Array.from({ length: 60 }, (_, i) => {
+      const key = String(1000 + i)
+      const highPop = i >= 48
+      return {
+        ratingKey: key,
+        title: highPop ? `Zeta Blockbuster ${i}` : `Action Film ${String(i + 1).padStart(2, '0')}`,
+        year: highPop ? 2024 : 1995,
+        Genre: [{ tag: 'Action' }],
+        audienceRating: highPop ? 9.6 : 4.5,
+        thumb: `/library/metadata/${key}/thumb/1`,
+      }
+    }),
+    ...Array.from({ length: 12 }, (_, i) => ({
+      ratingKey: String(1100 + i),
+      title: `Sci-Fi Odyssey ${i + 1}`,
+      year: 1997,
+      Genre: [{ tag: 'Sci-Fi' }],
+      audienceRating: 7.2,
+      thumb: `/library/metadata/${1100 + i}/thumb/1`,
+    })),
+  ]
   await page.route('**/library/sections/1/all?*', (route) =>
     route.fulfill({ json: { MediaContainer: { totalSize: metadata.length, Metadata: metadata } } }),
   )
@@ -169,15 +183,13 @@ test('Plex sections fetch popular wall posters from their category and teleport 
   // even though those tapes are shelved on Aisle 2.
   await expect.poll(() => posterUrls.some((u) => /%2F10(?:4[89]|5\d)%2Fthumb/.test(u))).toBe(true)
 
-  // Teleport to Aisle 2 (varied orthogonal floorplan) and verify every shelf destination works cleanly
+  // One-click Teleport directly to Sci-Fi on Aisle 2 (varied orthogonal floorplan)
   // without "Shelf A/B/C" labels.
   await page.keyboard.press('m')
-  await page.locator('#destination').selectOption('1')
-  const shelfButtons = page.locator('#destinations button')
-  const count = await shelfButtons.count()
-  expect(count).toBeGreaterThanOrEqual(1)
+  const categoryButtons = page.locator('#destinations button')
+  await expect(categoryButtons).toHaveCount(2)
   await expect(page.locator('#destinations')).not.toContainText(/Shelf [A-C]/i)
-  await shelfButtons.first().click()
+  await categoryButtons.filter({ hasText: 'Sci-Fi' }).click()
   await expect(page.locator('#travel')).toBeHidden()
   await expect(page.locator('#aisles')).toContainText('Aisle 2 / 2')
   expect(errors).toEqual([])
@@ -207,4 +219,63 @@ test('initial Plex load drops into a random genre aisle across multi-genre libra
   await page.getByText('Shared cinema', { exact: true }).click()
   await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
   await expect(page.locator('#aisles')).toContainText('Aisle 4 / 4')
+})
+
+test('teleport lists only categories for one-click navigation instead of raw aisles', async ({
+  page,
+}) => {
+  await mock(page, undefined, true)
+  const metadata = [
+    ...Array.from({ length: 60 }, (_, i) => ({
+      ratingKey: String(2000 + i),
+      title: `Action ${String(i + 1).padStart(2, '0')}`,
+      year: 1995,
+      Genre: [{ tag: 'Action' }],
+    })),
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ratingKey: String(2100 + i),
+      title: `Comedy ${i + 1}`,
+      year: 1994,
+      Genre: [{ tag: 'Comedy' }],
+    })),
+    ...Array.from({ length: 50 }, (_, i) => ({
+      ratingKey: String(2200 + i),
+      title: `Sci-Fi ${String(i + 1).padStart(2, '0')}`,
+      year: 1996,
+      Genre: [{ tag: 'Sci-Fi' }],
+    })),
+  ]
+  await page.route('**/library/sections/1/all?*', (route) =>
+    route.fulfill({ json: { MediaContainer: { totalSize: metadata.length, Metadata: metadata } } }),
+  )
+
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
+
+  // Open Teleport: shows only the 3 categories as direct one-click buttons (no aisle dropdown).
+  await page.keyboard.press('m')
+  await expect(page.locator('#travel select')).toHaveCount(0)
+  const buttons = page.locator('#destinations button')
+  await expect(buttons).toHaveCount(3)
+  const labels = await buttons.allTextContents()
+  expect(labels[0]).toContain('Action')
+  expect(labels[1]).toContain('Comedy')
+  expect(labels[2]).toContain('Sci-Fi')
+  for (const text of labels) expect(text).not.toMatch(/\bAisle\s+\d+/i)
+  await expect(page.locator('#destinations button[aria-current="location"]')).toHaveText(
+    /Action|Comedy|Sci-Fi/,
+  )
+
+  // One click teleports directly to Sci-Fi on Aisle 2.
+  await buttons.filter({ hasText: 'Sci-Fi' }).click()
+  await expect(page.locator('#travel')).toBeHidden()
+  await expect(page.locator('#aisles')).toContainText('Aisle 2 / 3')
+
+  // Re-opening Teleport marks Sci-Fi as the current location; one click jumps to Comedy.
+  await page.locator('#teleport').click()
+  await expect(page.locator('#destinations button[aria-current="location"]')).toContainText('Sci-Fi')
+  await buttons.filter({ hasText: 'Comedy' }).click()
+  await expect(page.locator('#travel')).toBeHidden()
+  await expect(page.locator('#aisles')).toContainText('Aisle 2 / 3')
 })

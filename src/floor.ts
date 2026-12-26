@@ -82,6 +82,32 @@ export function range(items: { title: string }[]) {
   return shorten(first) + ' – ' + shorten(last)
 }
 
+export type CategoryDestination = {
+  name: string
+  count: number
+  firstId: number
+  aisle: number
+  shelf: number
+}
+
+export function categoryDestinations(floor: Floor): CategoryDestination[] {
+  const byCategory = new Map<string, { count: number; firstId: number }>()
+  for (const id of floor.order) {
+    const item = floor.items[id]
+    if (!item) continue
+    const name = primaryCategory(item)
+    const entry = byCategory.get(name)
+    if (entry) entry.count++
+    else byCategory.set(name, { count: 1, firstId: item.id })
+  }
+  const list: CategoryDestination[] = []
+  for (const [name, { count, firstId }] of byCategory) {
+    const { aisle, shelf } = floor.locate(firstId)
+    list.push({ name, count, firstId, aisle, shelf })
+  }
+  return list
+}
+
 // Item IDs stay stable for posters, saved tapes and open cases. Only ranks
 // change when another library contributes earlier titles to the same store.
 export class Floor {

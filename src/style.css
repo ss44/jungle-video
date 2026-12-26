@@ -1349,25 +1349,21 @@ h1 {
   width: min(94vw, 580px);
   padding: 20px;
 }
-#travel canvas,
-#destination {
+#travel canvas {
   width: 100%;
   border: var(--line);
   border-radius: 10px;
   margin-top: 16px;
   display: block;
 }
-#destination {
-  font: inherit;
-  color: white;
-  background: #091631;
-  padding: 12px;
-}
 #destinations {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 16px;
+}
+#destinations.categories {
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
 }
 #destinations button {
   background: #19294b;
@@ -1379,11 +1375,33 @@ h1 {
   justify-content: start;
   overflow-wrap: anywhere;
 }
+#destinations.categories button {
+  justify-content: space-between;
+  padding: 8px 12px;
+}
 #destinations b {
   font: 20px Anton;
   min-width: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-#destinations button:first-child {
+.dest-name {
+  font-size: 15px;
+  line-height: 1.2;
+}
+.dest-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold);
+  background: #0d172e;
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+#destinations button[aria-current='location'] {
+  border-color: var(--gold);
+}
+#destinations:not(.categories) button:first-child {
   grid-column: 1 / -1;
 }
 #clerkDialog {
@@ -1525,7 +1543,7 @@ body.reduced-motion #loading progress:indeterminate {
   #store:has(#aisles:not([hidden])) #teleport span {
     display: none;
   }
-  #destinations:has(button:nth-child(3):last-child) {
+  #destinations:not(.categories):has(button:nth-child(3):last-child) {
     grid-template-columns: 1fr;
   }
 }
