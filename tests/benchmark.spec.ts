@@ -48,7 +48,7 @@ if (process.env.AISLE_BENCHMARK === '1') {
               },
             })
           })
-          await mock(page)
+          await mock(page, undefined, true)
           await page.route('**/library/sections/1/all?*', (route) => {
             const params = new URL(route.request().url()).searchParams
             const offset = Number(params.get('X-Plex-Container-Start'))
@@ -61,17 +61,17 @@ if (process.env.AISLE_BENCHMARK === '1') {
             return route.fulfill({ json: { MediaContainer: { totalSize: size, offset, Metadata } } })
           })
           await page.locator('#authorize').click()
-          await page.locator('#options').getByText('Shared cinema', { exact: true }).click()
           const frames = (n: number) =>
             page.evaluate(async (n) => {
               const start = performance.now()
               for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame)
               return performance.now() - start
             }, n)
-          await page.getByText('Film shelf', { exact: true }).waitFor()
+          const server = page.locator('#options').getByText('Shared cinema', { exact: true })
+          await server.waitFor()
           await page.evaluate(() => (window as any).resetPeak())
           const start = performance.now()
-          await page.getByText('Film shelf', { exact: true }).evaluate((e) => e.click())
+          await server.evaluate((e) => e.click())
           await expect(page.locator('#account')).toBeHidden()
           await frames(2)
           const firstMs = Math.round(performance.now() - start)

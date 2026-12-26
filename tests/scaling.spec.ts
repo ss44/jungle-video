@@ -2,7 +2,6 @@ import { test, expect, type Page } from '@playwright/test'
 import { mock } from './plex-mock'
 
 async function chooseServer(page: Page) {
-  await mock(page)
   await page.locator('#authorize').click()
   await page.locator('#options').getByText('Shared cinema', { exact: true }).click()
 }
@@ -18,7 +17,7 @@ test('open the first aisle while importing, jump to an edition, reconcile additi
   page,
 }) => {
   test.setTimeout(90000)
-  await chooseServer(page)
+  await mock(page, undefined, true)
   let resume!: () => void
   const pending = new Promise<void>((resolve) => {
     resume = resolve
@@ -40,7 +39,7 @@ test('open the first aisle while importing, jump to an edition, reconcile additi
         : rows(47)
     await route.fulfill({ json: { MediaContainer: { totalSize: refresh ? 48 : 49, Metadata } } })
   })
-  await page.getByText('Film shelf', { exact: true }).click()
+  await chooseServer(page)
   await expect(page.locator('#stockStatus')).toContainText('47 of 49')
   await page.mouse.click(665, 415)
   await expect(page.locator('#inspect h1')).toHaveText('Film 3')
@@ -77,10 +76,10 @@ test('open the first aisle while importing, jump to an edition, reconcile additi
   await expect(page.locator('#watch')).toHaveAttribute('href', /%2F49$/)
 })
 
-test('keep partial results after failure and cancel a pending retry on library switch', async ({
+test('keep partial results after failure and cancel a pending retry on server switch', async ({
   page,
 }) => {
-  await chooseServer(page)
+  await mock(page, undefined, true)
   let attempts = 0
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -92,7 +91,7 @@ test('keep partial results after failure and cancel a pending retry on library s
     if (offset) await pending
     await route.fulfill({ json: { MediaContainer: { totalSize: 20, Metadata: rows(10, offset) } } })
   })
-  await page.getByText('Film shelf', { exact: true }).click()
+  await chooseServer(page)
   await expect(page.locator('#stockStatus')).toContainText('incomplete')
   await page.locator('#search').click()
   await expect(page.locator('#results button')).toHaveCount(10)
@@ -100,8 +99,8 @@ test('keep partial results after failure and cancel a pending retry on library s
   await expect.poll(() => attempts).toBe(2)
   await page.locator('#library .close').click()
   await page.locator('#plex').click()
-  await page.locator('#options').getByText('Shared cinema', { exact: true }).click()
-  await page.getByText('Box sets', { exact: true }).click()
+  await page.locator('#options').getByText('Home', { exact: true }).click()
+  await page.getByText('Try local network').click()
   await expect(page.locator('#account')).toBeHidden()
   release()
   await page.locator('#search').click()
@@ -117,7 +116,7 @@ test('catalog-only browsers can refresh and search editions without 3D controls'
       return get.call(this, type, ...args)
     }
   })
-  await chooseServer(page)
+  await mock(page, undefined, true)
   let edition = 'Festival cut'
   await page.route(films, (route) =>
     route.fulfill({
@@ -126,7 +125,7 @@ test('catalog-only browsers can refresh and search editions without 3D controls'
       },
     }),
   )
-  await page.getByText('Film shelf', { exact: true }).click()
+  await chooseServer(page)
   await expect(page.locator('#directory')).toBeHidden()
   await expect(page.locator('#results button')).toContainText(edition)
   edition = 'Extended'

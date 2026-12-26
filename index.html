@@ -40,7 +40,7 @@
         </button>
         <button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
       </div>
-      <div id="stockStatus" hidden></div>
+      <div id="stockStatus" role="status" hidden></div>
       <button id="people" aria-label="Show shoppers" aria-pressed="true" title="Hide shoppers">
         <i data-lucide="users-round"></i>
       </button>
@@ -57,9 +57,11 @@
         <div id="stick" aria-label="Move"><div></div></div>
         <span>Drag to look · Tap a tape</span>
       </div>
+      <button id="notice" role="status" title="Dismiss" hidden></button>
       <div id="loading">
         <div class="brand"><img src="/src/assets/mark.svg?inline" alt="" />AISLE<span>95</span></div>
         <p>Opening the store…</p>
+        <progress aria-label="Opening the store"></progress>
       </div>
     </main>
     <dialog id="account" aria-labelledby="accountTitle">
@@ -68,6 +70,16 @@
         <button class="close" aria-label="Close Plex"><i data-lucide="x"></i></button>
       </div>
       <p id="accountStatus" role="status"></p>
+      <progress id="accountProgress" aria-label="Plex loading progress" hidden></progress>
+      <label id="rememberChoice" hidden>
+        <input type="checkbox" id="remember" />
+        <span
+          >Remember me on this device<small
+            >Save my Plex access token, catalog and list in this browser. Only use on a trusted
+            device.</small
+          ></span
+        >
+      </label>
       <a id="authorize" target="_blank" rel="noopener noreferrer" hidden>Continue to Plex ↗</a>
       <div id="options"></div>
       <button id="signOut" hidden>Sign out of Aisle 95</button>
@@ -88,7 +100,7 @@
       <div id="catalogTools" hidden>
         <select id="directory" aria-label="Aisle directory"></select>
         <span id="catalogStatus" role="status"></span>
-        <button id="refresh">Refresh library</button>
+        <button id="refresh">Refresh libraries</button>
       </div>
       <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
       <div id="gridPages" class="pages" hidden>

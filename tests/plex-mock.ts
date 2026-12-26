@@ -26,7 +26,7 @@ const devices = [
     connections: [{ uri: 'https://home.example', local: true }],
   },
 ]
-async function mock(page: Page, resources: unknown[] = devices) {
+async function mock(page: Page, resources: unknown[] = devices, singleLibrary = false) {
   const requests: { host: string; path: string; token?: string }[] = []
 
   await page.route('**/*', async (route) => {
@@ -65,7 +65,9 @@ async function mock(page: Page, resources: unknown[] = devices) {
             { type: 'show', key: '2', title: 'Box sets' },
             { type: 'artist', key: '3', title: 'Music' },
             { type: 'movie', key: '4', title: 'Empty' },
-          ],
+          ].filter(
+            (section) => !singleLibrary || section.key === (url.hostname === 'home.example' ? '2' : '1'),
+          ),
         },
       })
     if (path === '/library/sections/4/all') return json({ MediaContainer: { size: 0 } })
@@ -77,7 +79,8 @@ async function mock(page: Page, resources: unknown[] = devices) {
       const offset = Number(url.searchParams.get('X-Plex-Container-Start'))
       const rows = Array.from({ length: offset ? 1 : 200 }, (_, i) => ({
         title: 'Feature ' + (i + offset + 1),
-        ratingKey: String(1 + i + offset),
+        // Rating key 7 belongs to the TV show on this server.
+        ratingKey: i + offset === 6 ? '207' : String(1 + i + offset),
         duration: 6000000,
         summary: 'Test summary',
         thumb: i === 0 ? '/library/metadata/1/thumb/15' : 'https://foreign.example/path',

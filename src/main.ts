@@ -74,31 +74,37 @@ async function start() {
   function redraw() {
     dirty = true
   }
-  setupAccount(
-    (next) => {
-      store?.dispose()
-      collection.dispose()
-      collection = next
-      library.setCollection(next)
-      if (context) {
-        store = createStore(collection, redraw)
-        jump(next.floor.aisle(next.order[0]))
-      } else library.browse(false)
-    },
-    (changed) => {
-      library.update(changed)
-      if (!context) return
-      if (hover && changed.has(hover.userData.id)) highlight()
-      if (aisle >= (collection.floor?.count ?? 0)) jump(0)
-      else {
-        sync()
-        if (dirty) store.move(camera.position, 0, 0)
-      }
-    },
-  )
+  function setupPlex() {
+    setupAccount(
+      (next) => {
+        store?.dispose()
+        collection.dispose()
+        collection = next
+        library.setCollection(next)
+        if (context) {
+          store = createStore(collection, redraw)
+          jump(next.floor.aisle(next.order[0]))
+        } else library.browse(false)
+      },
+      (changed) => {
+        library.update(changed)
+        if (!context) return
+        if (hover && changed.has(hover.userData.id)) highlight()
+        if (aisle >= (collection.floor?.count ?? 0)) jump(0)
+        else {
+          sync()
+          if (dirty) store.move(camera.position, 0, 0)
+        }
+      },
+    )
+  }
   if (!context) {
+    setupPlex()
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
+    el('#account').addEventListener('close', () => {
+      if (!library.active()) library.browse(false)
+    })
     el('.brand').onclick = () => library.browse(false)
     if (!library.active()) library.browse(false)
     return
@@ -354,6 +360,8 @@ async function start() {
   }
   reset()
   frame(0)
+  // Start network timeouts after WebGL has finished compiling the initial scene.
+  setupPlex()
   el('#loading').hidden = true
 }
 start().catch((error) => {

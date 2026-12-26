@@ -972,12 +972,131 @@ h1 {
 #playControls button:hover {
   filter: brightness(1.15);
 }
+#accountProgress,
+#loading progress {
+  accent-color: var(--gold);
+  display: block;
+  width: 100%;
+  height: 9px;
+  border: 0;
+  margin: 0 0 20px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #263958;
+}
+#loading progress {
+  width: 190px;
+}
+#accountProgress::-webkit-progress-bar,
+#loading progress::-webkit-progress-bar {
+  background: #263958;
+}
+#accountProgress::-webkit-progress-value {
+  background: var(--gold);
+  border-radius: 6px;
+}
+#accountProgress:indeterminate,
+#loading progress:indeterminate {
+  appearance: none;
+  background: linear-gradient(100deg, #263958 20%, var(--gold) 50%, #263958 80%) 0 0 / 220% 100%;
+  animation: loadTape 1.3s linear infinite;
+}
+#accountProgress:indeterminate::-webkit-progress-bar,
+#loading progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+@keyframes loadTape {
+  to {
+    background-position: -220% 0;
+  }
+}
+#account:has(#accountProgress:not([hidden])) #accountTitle::before {
+  content: '';
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border: 3px solid #435473;
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  margin-right: 0.4em;
+  animation: reel 900ms linear infinite;
+}
+@keyframes reel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #accountProgress:indeterminate,
+  #loading progress:indeterminate,
+  #account:has(#accountProgress:not([hidden])) #accountTitle::before {
+    animation: none;
+  }
+}
+#rememberChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 18px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+#rememberChoice input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--gold);
+  margin: 2px 0;
+}
+#rememberChoice small {
+  display: block;
+  color: #c3cfe4;
+  line-height: 1.4;
+  margin-top: 4px;
+  font-weight: 500;
+}
+#notice {
+  position: absolute;
+  bottom: 85px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(480px, 90vw);
+  background: var(--glass);
+  border: var(--line);
+  padding: 12px 18px;
+  border-radius: 12px;
+}
+#notice::after {
+  content: '×';
+  color: var(--gold);
+  font-size: 20px;
+}
+.no-webgl #loading progress {
+  display: none;
+}
 
 #aisles #openDirectory {
   width: auto;
   gap: 4px;
 }
+#stockStatus[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  height: 0.75em;
+  width: 0.75em;
+  border: 2px solid #435473;
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  margin-right: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stockStatus[aria-busy='true']::before {
+    animation: reel 900ms linear infinite;
+  }
+}
 #stockStatus {
+  max-width: calc(100% - 64px);
+  overflow-wrap: anywhere;
   position: absolute;
   top: 146px;
   right: 32px;

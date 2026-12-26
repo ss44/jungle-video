@@ -21,10 +21,11 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   await expect(page.locator('#options')).not.toContainText('Player')
   await page.getByText('Shared cinema', { exact: true }).click()
   await expect(page.locator('#options')).not.toContainText('Music')
-  await page.getByText('Empty', { exact: true }).click()
-  await expect(page.locator('#accountStatus')).toContainText('empty')
-  await page.getByText('Back', { exact: true }).click()
-  await page.getByText('Film shelf', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
+  await expect(page.locator('#catalogStatus')).toHaveText('202 titles', { timeout: 15000 })
+  expect(requests.some((r) => r.path.startsWith('/library/sections/2/all'))).toBe(true)
+  expect(requests.some((r) => r.path.startsWith('/library/sections/4/all'))).toBe(true)
+  expect(requests.some((r) => r.path.startsWith('/library/sections/3/all'))).toBe(false)
   await expect(page.locator('#aisles')).toContainText('Aisle 1 / 5')
   await page.locator('#aisleNext').click()
   await page.mouse.click(665, 415)
@@ -38,7 +39,7 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
     .route('https://app.plex.tv/**', (route) => route.fulfill({ body: 'Plex Web test destination' }))
   const [target] = await Promise.all([page.waitForEvent('popup'), page.locator('#watch').click()])
   await target.close()
-  await expect(page.locator('#plex span')).toHaveText('Shared cinema')
+  await expect(page.locator('#plex span')).toHaveText('Shared cinema', { timeout: 15000 })
   await expect(page.locator('#aisles')).toContainText('Aisle 2 / 5')
   await expect(page.locator('#inspect h1')).toHaveText('Feature 51')
   await page.locator('#save').click()
@@ -55,14 +56,17 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   await expect(page.locator('#accountStatus')).toContainText('permission')
   expect(requests.some((r) => r.host === 'home.example')).toBe(false)
   await page.getByText('Try local network').click()
-  await page.getByText('Box sets', { exact: true }).click()
-  await expect(page.locator('#aisles')).toBeHidden()
+  await expect(page.locator('#account')).toBeHidden()
+  await expect(page.locator('#aisles')).toBeVisible()
   await expect(page.locator('#count')).toBeEmpty()
-  await page.mouse.click(448, 410)
+  await page.locator('#search').click()
+  await page.getByRole('searchbox').fill('Weekend TV')
+  await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText('Weekend TV')
   await expect(page.locator('.meta')).toContainText('3 seasons')
   await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details/)
   await page.locator('#return').click()
+  await page.locator('#library .close').click()
   await page.locator('#plex').click()
   await page.locator('#signOut').click()
   await expect(page.locator('#plex')).toHaveText('Sign in with Plex')
@@ -113,9 +117,8 @@ test('a verified relay works without contacting local or mislabelled private add
     }),
   )
   await page.locator('#authorize').click()
-  await page.getByText('Shared cinema', { exact: true }).click()
-  await expect(page.getByText('Film shelf')).toBeVisible()
-  expect(requests.filter((r) => !r.path.startsWith('/api/'))).toEqual([
+  await expect(page.locator('#plex span')).toHaveText('Shared cinema', { timeout: 15000 })
+  expect(requests.filter((r) => !r.path.startsWith('/api/')).slice(0, 3)).toEqual([
     { host: 'wrong.example', path: '/identity', token: undefined },
     { host: 'remote.example', path: '/identity', token: undefined },
     { host: 'remote.example', path: '/library/sections', token: serverKey },
@@ -167,11 +170,12 @@ const episodeRows = [
 ]
 async function openSeries(page: Page, server = 'Shared cinema', local = false) {
   await page.locator('#authorize').click()
-  await page.locator('#options').getByText(server, { exact: true }).click({ timeout: 15000 })
+  if (server) await page.locator('#options').getByText(server, { exact: true }).click({ timeout: 15000 })
   if (local) await page.getByText('Try local network').click()
-  await page.getByText('Box sets', { exact: true }).click()
+  await expect(page.locator('#plex span')).toHaveText(server || 'Home', { timeout: 15000 })
   await expect(page.locator('#account')).toBeHidden()
   if (!(await page.locator('#library').isVisible())) await page.locator('#search').click()
+  await page.getByRole('searchbox').fill('Weekend TV')
   await page.locator('#results button').first().click()
 }
 test('select an exact episode across pages, follow the web link and preserve the open tape', async ({
@@ -341,7 +345,7 @@ test.describe('mobile handoff', () => {
     await page.route('**/7/allLeaves?*', (r) =>
       r.fulfill({ json: { MediaContainer: { Metadata: episodeRows } } }),
     )
-    await openSeries(page, 'Home')
+    await openSeries(page, '')
     const web = page.locator('#watch')
     const app = page.locator('#native')
     await expect(web).toHaveAttribute('href', /my-id\/details.*%2F703$/)
@@ -360,7 +364,6 @@ test.describe('mobile handoff', () => {
     await page.locator('#return').tap()
     await page.locator('#library .close').tap()
     await page.locator('#plex').tap()
-    await page.locator('#options').getByText('Home', { exact: true }).tap()
     await page.route('**/sections/1/all?*', (r) =>
       r.fulfill({
         json: {
@@ -370,7 +373,8 @@ test.describe('mobile handoff', () => {
         },
       }),
     )
-    await page.getByText('Film shelf', { exact: true }).tap()
+    await page.locator('#options').getByText('Home', { exact: true }).tap()
+    await expect(page.locator('#account')).toBeHidden()
     await page.locator('#results button').first().tap()
     await expect(web).toHaveAttribute('href', /my-id\/details.*%2F84$/)
     await expect(app).toHaveAttribute(
@@ -389,4 +393,122 @@ test.describe('mobile handoff', () => {
       requests.filter((r) => r.token === 'test-home').every((r) => r.host === 'home.example'),
     ).toBeTruthy()
   })
+})
+const direct = 'https://8-8-8-8.' + 'a'.repeat(32) + '.plex.direct:32400'
+
+test('a blocked anonymous check can verify a public server without forwarding tokens', async ({
+  page,
+}) => {
+  const requests = await mock(page, [{ ...devices[0], connections: [{ uri: direct, local: false }] }])
+  await page.route(direct + '/identity', (route) => route.abort('failed'))
+  let status = 409
+  let attempts = 0
+  await page.route('**/.netlify/functions/plex-identity', (route) => {
+    const req = route.request()
+    expect(req.method()).toBe('POST')
+    expect(req.headers()['x-plex-token']).toBeUndefined()
+    expect(req.postDataJSON()).toEqual({ origin: direct, machine: 'shared-id' })
+    attempts++
+    return route.fulfill({ status })
+  })
+  await page.locator('#authorize').click()
+  await expect(page.locator('#accountStatus')).toContainText('identity', { timeout: 15000 })
+  expect(requests.some((r) => r.token === serverKey)).toBe(false)
+  status = 200
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => attempts).toBe(2)
+  await expect(page.locator('#accountStatus')).toContainText('remotely')
+  expect(requests.some((r) => r.token === serverKey)).toBe(false)
+  status = 204
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('#plex span')).toHaveText('Shared cinema', { timeout: 15000 })
+  expect(requests.filter((r) => r.token === serverKey).slice(0, 1)).toEqual([
+    { host: new URL(direct).host, path: '/library/sections', token: serverKey },
+  ])
+})
+
+test('local permission denial offers recovery and never sends a local route to the helper', async ({
+  page,
+}) => {
+  const lan = direct.replace('8-8-8-8', '192-168-1-2')
+  const requests = await mock(page, [{ ...devices[2], connections: [{ uri: lan, local: true }] }])
+  await page.route(lan + '/identity', (route) => route.abort('accessdenied'))
+  await page.locator('#authorize').click()
+  await expect(page.getByText('Try local network')).toBeVisible({ timeout: 15000 })
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.permissions, 'query', { value: async () => ({ state: 'denied' }) })
+  })
+  await page.getByText('Try local network').click()
+  await expect(page.locator('#accountStatus')).toContainText('site settings')
+  expect(requests.some((r) => r.path.includes('plex-identity'))).toBe(false)
+  expect(requests.some((r) => r.token === 'test-home')).toBe(false)
+})
+
+test('remembered login restores the combined catalog and favorites, then sign out clears them', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  const requests = await mock(page)
+  await page.locator('#remember').check()
+  await page.locator('#authorize').click()
+  let finish!: () => void
+  const release = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route(
+    '**/sections/2/all?*',
+    async (r) => {
+      await release
+      await r.fallback()
+    },
+    { times: 1 },
+  )
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#stockStatus')).toContainText('Library 2 of 3', { timeout: 15000 })
+  await expect(page.locator('#stockStatus')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('#account')).toBeHidden()
+  expect(await page.evaluate(() => localStorage.getItem('aisle95:plex:catalog'))).toBeNull()
+  finish()
+  await expect(page.locator('#catalogStatus')).toHaveText('202 titles')
+  await page.locator('#search').click()
+  await page.getByRole('searchbox').fill('Weekend TV')
+  await page.locator('#results button').first().click()
+  await page.locator('#save').click()
+  const stored = await page.evaluate(() => JSON.stringify(localStorage))
+  expect(stored).toContain(account)
+  expect(stored).not.toContain(serverKey)
+  expect(stored).not.toContain('opaque-code')
+  requests.length = 0
+  await page.reload()
+  await expect(page.locator('#plex span')).toHaveText('Shared cinema', { timeout: 15000 })
+  await expect(page.locator('#count')).toHaveText('1')
+  expect(requests.some((r) => r.path.startsWith('/api/v2/pins') || r.path.includes('/all?'))).toBe(false)
+  expect(requests.some((r) => r.path === '/library/sections' && r.token === serverKey)).toBe(true)
+  await page.locator('#list').click()
+  await expect(page.locator('#results button')).toHaveText('Weekend TV')
+  await page.locator('#library .close').click()
+  await page.locator('#plex').click()
+  await page.locator('#signOut').click()
+  await expect(page.locator('#plex')).toHaveText('Sign in with Plex')
+  expect(
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aisle95:plex:'))),
+  ).toEqual([])
+})
+
+test('a failed library leaves other titles browsable and can be refreshed', async ({ page }) => {
+  await mock(page)
+  await page.route('**/sections/2/all?*', (route) => route.fulfill({ status: 403 }), { times: 1 })
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
+  await expect(page.locator('#notice')).toContainText('Box sets', { timeout: 15000 })
+  await expect(page.locator('#aisles')).toContainText('Aisle 1 / 5')
+  expect(await page.evaluate(() => localStorage.getItem('aisle95:plex:session'))).toBeNull()
+  await page.locator('#plex').click()
+  await page.locator('#options').getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
+  await expect(page.locator('#notice')).toBeHidden()
+  await page.locator('#search').click()
+  await page.getByRole('searchbox').fill('Weekend TV')
+  await expect(page.locator('#results button')).toHaveText('Weekend TV')
 })
