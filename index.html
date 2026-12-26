@@ -176,6 +176,24 @@
             </li>
           </ul>
         </section>
+        <section aria-label="Diagnostics and privacy">
+          <h2>Diagnostics &amp; Privacy</h2>
+          <label class="opt-in-row">
+            <input type="checkbox" id="settingPerf" />
+            <span>Opt in to local performance measurements (never sent automatically)</span>
+          </label>
+          <p id="diagSummary" role="status">No connection or import issues recorded.</p>
+          <div class="diag-actions">
+            <button type="button" id="copyDiag">Copy privacy-safe report</button>
+            <button type="button" id="clearDiag">Clear diagnostics</button>
+          </div>
+          <pre id="diagReport" hidden></pre>
+          <p class="legal-note">
+            Aisle 95 is an independent project and is not affiliated with or endorsed by Plex, Inc.
+            Diagnostic reports exclude Plex tokens, server names, IP addresses, machine IDs, and library
+            titles.
+          </p>
+        </section>
       </div>
     </dialog>
     <dialog id="account" aria-labelledby="accountTitle">

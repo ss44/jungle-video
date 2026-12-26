@@ -29,6 +29,15 @@ import { loadCovers } from './art'
 import { setupAccount } from './account'
 import { StoreAudio } from './audio'
 import { demo, discoveryCollection, type Collection } from './collection'
+import {
+  buildPrivacySafeReport,
+  clearDiagnostics,
+  getDiagnostics,
+  onDiagnosticsChange,
+  recordFrameSample,
+  recordStartup,
+  setPerformanceDiagnostics,
+} from './diagnostics'
 import { loadDiscoverySnapshot } from './discovery'
 import { parseInviteHash } from './invite'
 import { createStore } from './store'
@@ -141,6 +150,7 @@ function bindBackdropClose(dialog: HTMLDialogElement) {
 }
 
 async function start() {
+  const bootStart = performance.now()
   await Promise.all(
     ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
   )
@@ -182,6 +192,11 @@ async function start() {
   const sensitivityValue = el('#sensitivityValue')
   const settingLargeLabels = el<HTMLInputElement>('#settingLargeLabels')
   const settingHighContrast = el<HTMLInputElement>('#settingHighContrast')
+  const settingPerf = el<HTMLInputElement>('#settingPerf')
+  const diagSummary = el('#diagSummary')
+  const diagReport = el('#diagReport')
+  const copyDiag = el<HTMLButtonElement>('#copyDiag')
+  const clearDiag = el<HTMLButtonElement>('#clearDiag')
   const people = el('#people')
   const clerkDialog = el<HTMLDialogElement>('#clerkDialog')
   const clerkQuote = el('#clerkQuote')
@@ -301,6 +316,38 @@ async function start() {
     const pct = T.MathUtils.clamp(Number(settingVolume.value) || 0, 0, 100)
     volumeValue.textContent = pct + '%'
     audio.configure({ volume: pct / 100 })
+  }
+
+  function renderDiagnostics() {
+    const list = getDiagnostics()
+    if (!list.length) {
+      diagSummary.textContent = 'No connection or import issues recorded.'
+    } else {
+      const latest = list.at(-1)!
+      diagSummary.textContent = `${list.length} diagnostic event${list.length === 1 ? '' : 's'} · Latest: ${latest.code} — ${latest.hint}`
+    }
+  }
+  onDiagnosticsChange(renderDiagnostics)
+  renderDiagnostics()
+  settingPerf.onchange = () => {
+    setPerformanceDiagnostics(settingPerf.checked)
+    diagReport.hidden = true
+  }
+  copyDiag.onclick = async () => {
+    const reportText = JSON.stringify(buildPrivacySafeReport(Boolean(context)), null, 2)
+    diagReport.textContent = reportText
+    diagReport.hidden = false
+    try {
+      await navigator.clipboard?.writeText(reportText)
+      diagSummary.textContent = 'Copied privacy-safe diagnostic report to clipboard.'
+    } catch {
+      diagSummary.textContent = 'Privacy-safe diagnostic report generated below.'
+    }
+  }
+  clearDiag.onclick = () => {
+    clearDiagnostics()
+    diagReport.hidden = true
+    diagReport.textContent = ''
   }
 
   applyVisualPrefs()
@@ -820,7 +867,9 @@ async function start() {
             0.55,
             1,
           )
-          if (next !== scale) {
+          const scaled = next !== scale
+          recordFrameSample(fps, scaled)
+          if (scaled) {
             scale = next
             resize()
           }
@@ -844,6 +893,7 @@ async function start() {
 
   reset()
   frame(performance.now())
+  recordStartup(performance.now() - bootStart)
   // Start network timeouts after WebGL has finished compiling the initial scene.
   setupPlex()
   loadPreLoginDiscovery()

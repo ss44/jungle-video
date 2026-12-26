@@ -91,6 +91,8 @@ See the [Phase 3 benchmark](docs/phase-3-validation.md) for simulated libraries 
 
 ## Releases and next phases
 
-**Verify prototype** builds the app, runs the Chromium suite, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build`, the publish directory is `dist`, and the identity helper lives in the default `netlify/functions` directory.
+**Verify prototype** builds the app, checks formatting, runs `npm run smoke`, runs the Chromium suite, checks cross-browser support in Firefox, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. **Staged release and rollback** builds reproducible artifacts with SHA-256 checksums, gates production promotion on environment approval, and supports versioned rollbacks without Plex credentials. See the [self-hosting and release runbook](docs/self-hosting-and-release.md), [security and privacy review](docs/security-and-privacy-review.md), and [support and triage guide](docs/support-and-triage.md). Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build && npm run smoke`, the publish directory is `dist`, and the identity helper lives in the default `netlify/functions` directory.
+
+_Aisle 95 is an independent project and is not affiliated with or endorsed by Plex, Inc._
 
 **Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).

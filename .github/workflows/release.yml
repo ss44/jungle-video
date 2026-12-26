@@ -1,0 +1,112 @@
+name: Staged release and rollback
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Release stage
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      ref:
+        description: Git ref or prior tag to release or roll back to (blank = current branch)
+        type: string
+        default: ''
+permissions:
+  contents: write
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run smoke
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - id: meta
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          VERSION="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            VERSION="build-${SHA}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          cat > dist/release-manifest.json <<EOF
+          {
+            "app": "aisle-95",
+            "version": "${VERSION}",
+            "commit": "$(git rev-parse HEAD)",
+            "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "stage": "${{ inputs.stage || 'production' }}"
+          }
+          EOF
+          (cd dist && sha256sum index.html _headers discovery.json release-manifest.json > SHA256SUMS.txt)
+          tar -czf aisle-95-${VERSION}.tar.gz -C dist .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: aisle-95-release-${{ steps.meta.outputs.version }}
+          path: |
+            aisle-95-${{ steps.meta.outputs.version }}.tar.gz
+            dist/SHA256SUMS.txt
+            dist/release-manifest.json
+          retention-days: 90
+
+  staging-gate:
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: aisle-95-release-${{ needs.build-and-verify.outputs.version }}
+          path: release
+      - name: Verify staged release checksums
+        run: |
+          mkdir -p staged
+          tar -xzf release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz -C staged
+          (cd staged && sha256sum -c SHA256SUMS.txt)
+          echo "Staged release ${{ needs.build-and-verify.outputs.version }} verified."
+
+  production-release:
+    needs: [build-and-verify, staging-gate]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.stage == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: aisle-95-release-${{ needs.build-and-verify.outputs.version }}
+          path: release
+      - name: Verify checksums before publishing
+        run: |
+          mkdir -p prod
+          tar -xzf release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz -C prod
+          (cd prod && sha256sum -c SHA256SUMS.txt)
+      - name: Publish versioned GitHub release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            release/aisle-95-${{ needs.build-and-verify.outputs.version }}.tar.gz \
+            release/SHA256SUMS.txt \
+            release/release-manifest.json \
+            --title "Aisle 95 ${GITHUB_REF_NAME}" \
+            --generate-notes

@@ -54,12 +54,12 @@ Expand the store experience while keeping the catalog easy to browse without mov
 
 ## Phase 6 — Reliability and release operations
 
-Prepare a repeatable release process for wider testing.
+Prepare a repeatable release process for wider testing. See the [security and privacy review](security-and-privacy-review.md), [self-hosting and release runbook](self-hosting-and-release.md), and [support and triage procedures](support-and-triage.md).
 
-- [ ] Expand automated coverage to Firefox and WebKit, mobile devices, poor networks, expired sessions, changing permissions and inaccessible artwork.
-- [ ] Add diagnostics for blocked local network access, stale server routes, relay fallback, server outages and partial imports. Keep reports free of private data.
-- [ ] Review browser security headers, authorization boundaries, third-party dependencies, privacy disclosures, artwork use and Plex branding requirements.
-- [ ] Automate staged releases with approval, smoke checks, release artifacts, versioned rollback and a documented self-hosting path.
-- [ ] Measure performance using opt-in, privacy-preserving diagnostics and define support and regression triage procedures.
+- [x] Expand automated coverage to Firefox and WebKit, mobile devices, poor networks, expired sessions, changing permissions and inaccessible artwork.
+- [x] Add diagnostics for blocked local network access, stale server routes, relay fallback, server outages and partial imports. Keep reports free of private data.
+- [x] Review browser security headers, authorization boundaries, third-party dependencies, privacy disclosures, artwork use and Plex branding requirements.
+- [x] Automate staged releases with approval, smoke checks, release artifacts, versioned rollback and a documented self-hosting path.
+- [x] Measure performance using opt-in, privacy-preserving diagnostics and define support and regression triage procedures.
 
 **Acceptance** A clean checkout can reproduce a tested release, detect a broken deployment and roll back without needing anyone’s Plex credentials.

@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,9 +19,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx prettier --check .
       - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run smoke
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm test
+      - name: Check cross-browser support in Firefox
+        run: AISLE_BROWSER=firefox npm test
       - name: Check mobile handoff in WebKit
         run: AISLE_WEBKIT=1 npm test
       - name: Validate roadmap checklists
