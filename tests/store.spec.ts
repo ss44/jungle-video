@@ -28,6 +28,34 @@ test('pick up a tape, read it, save it, and retrieve it after a reload', async (
   await expect(page.locator('#results')).toContainText('Pick up a tape')
 })
 
+test('a wall poster highlights and opens its matching cassette for inspection', async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.1
+  })
+  await openStore(page)
+  // Turn toward the poster just left of the returns counter in the classic layout.
+  await page.mouse.move(218, 429)
+  await page.mouse.down()
+  await page.mouse.move(720, 450)
+  await page.mouse.up()
+  await expect(page.locator('#inspect')).toBeHidden()
+  // The counter obscures the bottom left corner of the poster.
+  await page.mouse.move(670, 540)
+  await expect(page.locator('#hint')).toBeHidden()
+  await page.mouse.move(721, 450)
+  await expect(page.locator('#hint')).toHaveText('Sunday Club')
+  await expect(page.locator('#world')).toHaveCSS('cursor', 'pointer')
+  await page.mouse.click(721, 450)
+  await expect(page.locator('#inspect h1')).toHaveText('Sunday Club')
+  await page.getByText('Flip case').click()
+  await expect(page.locator('.synopsis')).toContainText('country club')
+  await page.locator('#return').click()
+  await expect(page.locator('#inspect')).toBeHidden()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#inspect')).toBeVisible()
+  await expect(page.locator('#inspect h1')).toHaveText('Sunday Club')
+})
+
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
   await openStore(page)
   await page.keyboard.press('/')

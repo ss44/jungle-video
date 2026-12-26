@@ -66,7 +66,7 @@ function surfaces(server?: string) {
 
 function bakeStaticGeometry(scene: T.Group) {
   // Bake static geometry into one draw call per material. Keep the individual
-  // case boxes and shelves for precise picking and occlusion tests.
+  // cases, poster frames and shelves for precise picking and occlusion tests.
   scene.updateMatrixWorld(true)
   const batches = new Map<T.MeshBasicMaterial, T.BufferGeometry[]>()
   scene.traverse((obj) => {
@@ -307,11 +307,15 @@ function buildAisle(
       box(col, 0, 2.88 - j * 0.135, 0, w + 0.06, 0.1, d + 0.06, ['#ffbd32', '#f77621', '#c73826'][j]!)
   }
   function wallPoster(wall: T.Group, x: number, y: number, id: number) {
-    box(wall, x, y, 0.09, 1.28, 1.88, 0.1, ink)
+    // Keep the back of the hover outline clear of the wall paneling.
+    const frame = box(wall, x, y, 0.11, 1.28, 1.88, 0.06, ink)
     if (!detailed) {
       box(wall, x, y, 0.135, 1.19, 1.785, 0.02, art.colors[id % art.colors.length]!)
       return
     }
+    frame.userData.id = id
+    frame.userData.poster = true
+    targets.push(frame)
     wallPosterIds.push(id)
     plane(wall, x, y, 0.141, 1.19, 1.785, collection.tape(id).cover)
     wash(wall, x, y - 0.02, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
@@ -763,11 +767,11 @@ function buildAisle(
     })
     const desk = group(0, 0, 6.26, pi)
     obstacle(desk, 5, 1.3)
-    box(desk, 0, 0.55, 0, 5, 1.1, 1.2, blue)
-    box(desk, 0, 1.1, 0, 5.08, 0.12, 1.32, oak)
+    blockers.push(box(desk, 0, 0.55, 0, 5, 1.1, 1.2, blue))
+    blockers.push(box(desk, 0, 1.1, 0, 5.08, 0.12, 1.32, oak))
     header(desk, 'RETURNS', 2.38, 0.45, 0.65, 1.22)
     for (const x of [-1.6, 1.6]) {
-      box(desk, x, 1.45, 0, 0.7, 0.59, 0.68, '#bcb29b', plastic)
+      blockers.push(box(desk, x, 1.45, 0, 0.7, 0.59, 0.68, '#bcb29b', plastic))
       box(desk, x, 1.45, 0.35, 0.56, 0.44, 0.06, ink, plastic)
       box(desk, x, 1.45, 0.383, 0.5, 0.382, 0.02, '#1c605f', plastic)
       box(desk, x, 1.19, 0.46, 0.72, 0.065, 0.27, '#d5cbb6')
@@ -984,6 +988,6 @@ export function createStore(collection: Collection, redraw: () => void) {
       animate(dt, position, show, layout.rooms, center, floor?.count ?? 1, obstacles)
     },
     sync,
-    find: (id: number) => targets.find((t) => t.userData.id === id),
+    find: (id: number) => targets.find((t) => !t.userData.poster && t.userData.id === id),
   }
 }
