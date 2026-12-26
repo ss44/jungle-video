@@ -1,7 +1,13 @@
 import type { PlexMovie, Section } from './plex'
 
-export const spacing = 9.6
+export const spacing = 12
 export const depth = 12
+export const demoSize = 17.6
+export const rackSize = { width: 3.16, depth: 0.74, headerDepth: 0.83 }
+export const sectionSize = { width: 4.34, depth: 0.91, headerDepth: 0.98 }
+export const returnsDesk = { x: 0, z: 6.26, width: 5, depth: 1.3 }
+export const crossingZ = 3.35
+export const laneX = 2.5
 export const columns = 6
 export const endCap = 2 * columns
 export const caseStep = 0.492
@@ -12,7 +18,7 @@ export const fixtures = [
   { x: 0, z: -0.38, angle: 0 },
   { x: -3.85, z: -2.25, angle: Math.PI / 2 },
   { x: 3.85, z: -2.25, angle: -Math.PI / 2 },
-]
+] as const
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 export const alphabetical = collator.compare

@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { fade } from './art'
 import { resolveShopperPosition, type Room, type ShopperObstacle } from './layout'
 export type { ShopperObstacle }
 
@@ -34,7 +33,7 @@ export const routes: Stop[][] = [
   ],
 ]
 
-export function shoppers(scene: T.Scene) {
+export function shoppers(scene: T.Scene, shadow: T.Texture) {
   const people = new T.Group()
   scene.add(people)
   const key = new T.DirectionalLight('#fff0cf', 2)
@@ -42,7 +41,6 @@ export function shoppers(scene: T.Scene) {
   people.add(key, new T.HemisphereLight('#fff4dd', '#9691bc', 1.65))
   const box = new T.BoxGeometry(),
     round = new T.SphereGeometry(1, 10, 8)
-  const shadow = fade(true)
   const palette = new Map<string, T.MeshLambertMaterial>()
   function part(
     parent: T.Group,
@@ -191,12 +189,20 @@ export function shoppers(scene: T.Scene) {
 
     let stop = 0,
       wait = start[3],
+      retreatTime = 0,
+      retreatAngle = 0,
       stride = 0,
       speed = 0,
       browsePhase = index * 1.7,
       inspectMode = index % 2 === 0
     root.rotation.y = start[2]
     const scratchPos = { x: 0, z: 0 }
+
+    function nextStop() {
+      stop = (stop + 1) % route.length
+      wait = route[stop]![3] + ((index * 0.5) % 1.4)
+      inspectMode = !inspectMode
+    }
 
     const state: ActorState = {
       worldX: start[0],
@@ -206,6 +212,7 @@ export function shoppers(scene: T.Scene) {
         zone.visible = !!room
         state.active = !!room
         if (!room) return
+        if (zone.position.x !== room.x || zone.position.z !== room.z) retreatTime = 0
         zone.position.set(room.x, 0, room.z)
 
         // Generate a room-aware target near generated racks or fallback base route.
@@ -252,11 +259,16 @@ export function shoppers(scene: T.Scene) {
           }
         }
 
-        const walking = d > 0.06 || Math.hypot(avoidX, avoidZ) > 0.12
+        const retreating = retreatTime > 0
+        const walking = retreating || d > 0.06 || Math.hypot(avoidX, avoidZ) > 0.12
         const moveRate = 0.72 + index * 0.05
         let vx = 0,
           vz = 0
-        if (d > 0.06) {
+        if (retreating) {
+          vx = Math.sin(retreatAngle) * moveRate
+          vz = Math.cos(retreatAngle) * moveRate
+          retreatTime -= dt
+        } else if (d > 0.06) {
           vx += (dx / d) * moveRate
           vz += (dz / d) * moveRate
         }
@@ -269,27 +281,35 @@ export function shoppers(scene: T.Scene) {
           vz = (vz / vLen) * moveRate
         }
 
-        const goal = walking && vLen > 0.05 ? Math.atan2(vx, vz) : look
+        let goal = walking && vLen > 0.05 ? Math.atan2(vx, vz) : look
+        if (walking && dt > 0) {
+          scratchPos.x = wx + vx * dt
+          scratchPos.z = wz + vz * dt
+          const hit = resolveShopperPosition(scratchPos, obstacles)
+          const x = scratchPos.x - room.x
+          const z = scratchPos.z - room.z
+          root.position.x = T.MathUtils.clamp(x, -4.1, 4.1)
+          root.position.z = T.MathUtils.clamp(z, -5.1, 5.1)
+          if (hit || x !== root.position.x || z !== root.position.z) {
+            // Retrace the approach before seeking another stop. A second obstacle
+            // ends the retreat early so narrow aisles can't cause endless bouncing.
+            if (retreating) retreatTime = 0
+            else {
+              retreatAngle = Math.atan2(-vx, -vz)
+              retreatTime = 1.1
+              goal = retreatAngle
+              nextStop()
+            }
+          }
+        } else if (!walking && (wait -= dt) <= 0) nextStop()
+
         const turn = goal - root.rotation.y
         root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5)
-        speed = T.MathUtils.damp(speed, walking ? 1 : 0, 9, dt)
-
-        if (walking && dt > 0) {
-          const stepDist = Math.hypot(vx * dt, vz * dt)
-          scratchPos.x = room.x + root.position.x + vx * dt
-          scratchPos.z = room.z + root.position.z + vz * dt
-          resolveShopperPosition(scratchPos, obstacles, 0.45)
-          root.position.x = T.MathUtils.clamp(scratchPos.x - room.x, -4.1, 4.1)
-          root.position.z = T.MathUtils.clamp(scratchPos.z - room.z, -5.1, 5.1)
-          stride += stepDist * 5.65
-        } else if ((wait -= dt) <= 0) {
-          stop = (stop + 1) % route.length
-          wait = route[stop]![3] + ((index * 0.5) % 1.4)
-          inspectMode = !inspectMode
-        }
-
         state.worldX = room.x + root.position.x
         state.worldZ = room.z + root.position.z
+        const stepDist = Math.hypot(state.worldX - wx, state.worldZ - wz)
+        stride += stepDist * 5.65
+        speed = T.MathUtils.damp(speed, stepDist > 0 ? 1 : 0, 9, dt)
 
         browsePhase += dt
         const swing = Math.sin(stride) * speed

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openCatalog } from './catalog'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -34,13 +35,13 @@ test('a wall poster highlights and opens its matching cassette for inspection', 
   })
   await openStore(page)
   // Turn toward the poster just left of the returns counter in the classic layout.
-  await page.mouse.move(218, 429)
+  await page.mouse.move(178, 429)
   await page.mouse.down()
   await page.mouse.move(720, 450)
   await page.mouse.up()
   await expect(page.locator('#inspect')).toBeHidden()
   // The counter obscures the bottom left corner of the poster.
-  await page.mouse.move(670, 540)
+  await page.mouse.move(690, 540)
   await expect(page.locator('#hint')).toBeHidden()
   await page.mouse.move(721, 450)
   await expect(page.locator('#hint')).toHaveText('Sunday Club')
@@ -57,8 +58,8 @@ test('a wall poster highlights and opens its matching cassette for inspection', 
 })
 
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
-  await openStore(page)
-  await page.keyboard.press('/')
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await openCatalog(page)
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.getByRole('searchbox').fill('horror')
   await expect(page.locator('#results button')).toHaveCount(2)
