@@ -1143,3 +1143,98 @@ h1 {
     right: 14px;
   }
 }
+
+#teleport {
+  position: absolute;
+  left: 32px;
+  bottom: 34px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: var(--line);
+  background: var(--glass);
+}
+#teleport svg,
+#destinations b {
+  color: var(--gold);
+}
+#teleport:hover,
+#destinations button:hover {
+  background: #26375a;
+}
+.no-webgl #teleport {
+  display: none;
+}
+#travel {
+  width: min(94vw, 580px);
+  padding: 20px;
+}
+#travel canvas,
+#destination {
+  width: 100%;
+  border: var(--line);
+  border-radius: 10px;
+  margin-top: 16px;
+  display: block;
+}
+#destination {
+  font: inherit;
+  color: white;
+  background: #091631;
+  padding: 12px;
+}
+#destinations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+#destinations button {
+  background: #19294b;
+  border: var(--line);
+  border-radius: 8px;
+  min-height: 45px;
+  padding: 6px 14px;
+  text-align: left;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+#destinations b {
+  font: 20px Anton;
+  min-width: 16px;
+}
+#destinations button:first-child {
+  grid-column: 1 / -1;
+}
+@media (max-width: 930px), (pointer: coarse) {
+  #teleport {
+    bottom: auto;
+    top: 92px;
+    left: 16px;
+  }
+  #teleport kbd {
+    display: none;
+  }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  #teleport {
+    top: 65px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  #travel {
+    padding: 14px;
+  }
+  #destinations button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 420px) {
+  #store:has(#aisles:not([hidden])) #teleport span {
+    display: none;
+  }
+  #destinations:has(button:nth-child(3):last-child) {
+    grid-template-columns: 1fr;
+  }
+}

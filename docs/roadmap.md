@@ -42,7 +42,14 @@ Help different people find something to watch and control what is remembered.
 
 ## Phase 5 — Store atmosphere and accessibility
 
-Expand the store experience while keeping the catalog easy to browse without movement.
+Continue the navigation prototype on [t3/phase-5-store-navigation](https://github.com/ss44/aisle-95/tree/t3/phase-5-store-navigation). The [Phase 5 tracker](https://github.com/ss44/aisle-95/issues/7) covers playtesting and the remaining atmosphere and accessibility work.
+
+The prototype shelves titles alphabetically across libraries. Each case keeps its identity when its position changes during an import. The room layout stays fixed during a visit and changes on reload.
+
+- [ ] Verify shelf letters and title ranges across imports, renames, removals and duplicate editions. Check that **Find on shelf** follows moved cases.
+- [ ] Walk through randomized turns and compare wall maps, ceiling maps, patterned floor guides and aisle signs with the actual exits.
+- [ ] Test **Teleport** (M) on desktop and touch screens, including distant aisles, individual shelves and shuffled demo sections.
+- [ ] Check the six original shopper costumes at close range and repeat the large-library walking benchmark.
 
 - [ ] Route shoppers around generated shelves and each other, vary browsing behavior and improve close-range camera avoidance.
 - [ ] Add optional clerk interactions, themed displays, checkout details and original ambient effects with mute and volume controls.

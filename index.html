@@ -41,6 +41,9 @@
         <button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
       </div>
       <div id="stockStatus" role="status" hidden></div>
+      <button id="teleport" title="Teleport (M)" aria-label="Teleport">
+        <i data-lucide="map"></i><span>Teleport</span><kbd>M</kbd>
+      </button>
       <button id="people" aria-label="Show shoppers" aria-pressed="true" title="Hide shoppers">
         <i data-lucide="users-round"></i>
       </button>
@@ -64,6 +67,15 @@
         <progress aria-label="Opening the store"></progress>
       </div>
     </main>
+    <dialog id="travel" aria-labelledby="travelTitle">
+      <div class="top">
+        <h1 id="travelTitle">Teleport</h1>
+        <button class="close" aria-label="Close map"><i data-lucide="x"></i></button>
+      </div>
+      <select id="destination" aria-label="Choose an aisle"></select>
+      <canvas width="768" height="432" aria-label="Section map" role="img"></canvas>
+      <div id="destinations"></div>
+    </dialog>
     <dialog id="account" aria-labelledby="accountTitle">
       <div class="top">
         <h1 id="accountTitle">Sign in with Plex</h1>

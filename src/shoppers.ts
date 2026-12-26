@@ -65,13 +65,19 @@ export function shoppers(scene: T.Scene) {
     parent.add(g)
     return g
   }
+  const cast = [
+    ['pilot', '#ba7656', '#241921', '#efe6d8', '#36506b', '#e94437'],
+    ['detective', '#f7bd92', '#763d2f', '#c89159', '#353252', '#522739'],
+    ['alien', '#9ae7b0', '#397068', '#784baf', '#233051', '#f9b52f'],
+    ['diver', '#865339', '#231831', '#13798e', '#151b34', '#ffb926'],
+    ['cowboy', '#d89c76', '#482531', '#3476a6', '#382738', '#d24b37'],
+    ['director', '#a86850', '#251a24', '#363046', '#242943', '#f0486c'],
+  ]
+  const first = Math.floor(Math.random() * cast.length)
   function person(route: Stop[], index: number) {
-    const [skin, hair, shirt, pants, accent] = [
-      ['#ba7656', '#241921', '#1bb4a0', '#34416d', '#ffbe46'],
-      ['#f7bd92', '#763d2f', '#b53152', '#425888', '#fff4cf'],
-      ['#865339', '#231831', '#f9b52f', '#233051', '#3182b8'],
-    ][index]
-    const root = joint(people, route[0][0], 0, route[0][1])
+    const [role, skin, hair, shirt, pants, accent] = cast[(first + 2 * index) % cast.length]
+    const zone = joint(people, 0, 0, 0)
+    const root = joint(zone, route[0][0], 0, route[0][1])
     const shade = new T.Mesh(
       new T.PlaneGeometry(0.99, 0.72),
       new T.MeshBasicMaterial({
@@ -103,13 +109,40 @@ export function shoppers(scene: T.Scene) {
     }
     part(head, skin, 0, -0.031, 0.172, 0.048, 0.049, 0.051, true)
     part(head, '#7d413a', 0, -0.087, 0.158, 0.055, 0.01, 0.01)
-    if (index === 1) {
-      part(head, hair, 0, 0.17, -0.182, 0.185, 0.185, 0.193, true)
-      part(head, hair, 0, 0.015, -0.222, 0.162, 0.337, 0.135, true)
-      part(head, accent, 0, 0.137, -0.205, 0.17, 0.045, 0.14)
+    // Costumes from the store's imaginary sci-fi, mystery and adventure films.
+    if (role === 'pilot') {
+      part(head, shirt, 0, 0.035, -0.035, 0.5, 0.57, 0.51, true)
+      part(head, '#132945', 0, 0.025, 0.108, 0.48, 0.38, 0.36, true)
+      part(head, '#75c9e4', -0.056, 0.108, 0.26, 0.134, 0.03, 0.025)
+      part(body, '#64798e', 0, 1.2, -0.2, 0.33, 0.46, 0.18)
+      for (const s of [-1, 1]) part(head, accent, s * 0.24, 0, 0, 0.046, 0.17, 0.16)
+    } else if (role === 'alien') {
+      for (const s of [-1, 1]) {
+        part(head, skin, s * 0.118, 0.28, 0, 0.025, 0.22, 0.025).rotation.z = -s * 0.3
+        part(head, accent, s * 0.15, 0.39, 0, 0.09, 0.09, 0.09, true)
+        part(head, '#142131', s * 0.083, 0.01, 0.155, 0.093, 0.119, 0.05, true)
+      }
+    } else if (role === 'diver') {
+      part(head, accent, 0, 0.018, 0, 0.407, 0.058, 0.47)
+      part(head, '#14203a', 0, 0.018, 0.17, 0.34, 0.148, 0.08)
+      part(head, '#61c6d2', 0, 0.018, 0.21, 0.29, 0.093, 0.02)
+      part(head, accent, 0.218, 0.135, 0.13, 0.044, 0.44, 0.044)
+      part(body, '#dfb444', 0, 1.18, -0.23, 0.23, 0.64, 0.23, true)
+    } else if (role === 'director') {
+      part(head, '#101527', 0, 0.19, 0, 0.438, 0.187, 0.409, true)
+      part(head, '#101527', 0, 0.131, 0.18, 0.346, 0.034, 0.26)
+      for (const s of [-1, 1]) part(head, accent, s * 0.204, 0, 0, 0.103, 0.201, 0.19, true)
+      part(head, '#101527', 0.155, -0.056, 0.115, 0.027, 0.027, 0.25)
+      part(body, '#fff6da', 0.093, 1.17, 0.15, 0.13, 0.162, 0.021)
     } else {
-      part(head, accent, 0, 0.176, -0.006, 0.413, 0.193, 0.38, true)
-      part(head, accent, 0, 0.128, 0.156, 0.355, 0.038, 0.263)
+      const western = role === 'cowboy'
+      const felt = western ? '#fff0c1' : '#393046'
+      part(head, felt, 0, 0.136, 0, western ? 0.715 : 0.59, 0.06, 0.58, true)
+      part(head, felt, 0, 0.223, 0, 0.41, 0.25, 0.42, true)
+      part(head, accent, 0, 0.186, 0, 0.42, 0.078, 0.44, true)
+      part(body, accent, 0, 1.394, 0, 0.36, 0.103, 0.32)
+      part(body, accent, 0, 1.314, 0.165, 0.13, 0.13, 0.02).rotation.z = Math.PI / 4
+      if (!western) part(body, shirt, 0, 0.862, 0, 0.46, 0.43, 0.32)
     }
     const legs: T.Group[] = [],
       arms: T.Group[] = [],
@@ -141,8 +174,11 @@ export function shoppers(scene: T.Scene) {
       stride = 0,
       speed = 0
     root.rotation.y = route[0][2]
-    return (dt: number, camera: T.Vector3) => {
-      const near = Math.hypot(camera.x - root.position.x, camera.z - root.position.z)
+    return (dt: number, camera: T.Vector3, room?: { x: number; z: number }) => {
+      zone.visible = !!room
+      if (!room) return
+      zone.position.set(room.x, 0, room.z)
+      const near = Math.hypot(camera.x - room.x - root.position.x, camera.z - room.z - root.position.z)
       root.visible = near > 0.88
       const [x, z, look] = route[stop]
       const dx = x - root.position.x,
@@ -175,8 +211,20 @@ export function shoppers(scene: T.Scene) {
     }
   }
   const actors = routes.map(person)
-  return (dt: number, camera: T.Vector3, show: boolean) => {
+  return (
+    dt: number,
+    camera: T.Vector3,
+    show: boolean,
+    rooms: { x: number; z: number }[],
+    center: number,
+    count: number,
+  ) => {
     people.visible = show
-    if (show) actors.forEach((step) => step(dt, camera))
+    if (show)
+      actors.forEach((step, i) => {
+        // Keep one actor in each adjacent aisle, recycling only the distant one.
+        const index = count === 1 ? 0 : center - 1 + ((((i - center + 1) % 3) + 3) % 3)
+        step(dt, camera, index < count ? rooms[index] : undefined)
+      })
   }
 }

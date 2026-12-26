@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { Floor, fixtures, spacing } from '../src/floor'
+import { Layout, floorPlan } from '../src/layout'
 import type { PlexMovie } from '../src/plex'
 
 function titles(size: number) {
@@ -32,7 +33,7 @@ for (const size of [10, 1000, 50000]) {
   })
 }
 
-test('refresh and re-entry preserve slots and reuse only confirmed vacancies', () => {
+test('refresh and re-entry preserve IDs and reuse only confirmed vacancies', () => {
   const slots = new Map<string, number>()
   const floor = new Floor('movie', slots)
   const items = titles(100)
@@ -45,5 +46,50 @@ test('refresh and re-entry preserve slots and reuse only confirmed vacancies', (
   const next = new Floor('movie', slots)
   next.stock([...items.slice(1).reverse(), { ...items[0], key: 'new' }])
   expect(next.items[0].key).toBe('new')
-  expect(next.locate(slots.get('80')!)).toEqual(location)
+  expect(slots.get('80')).toBe(80)
+  expect(next.locate(80)).not.toEqual(location)
+  expect(next.order.at(-1)).toBe(0)
+})
+
+test('incremental pages, renames and removals keep shelf ranks in natural title order', () => {
+  const floor = new Floor('movie')
+  const items = titles(55).map((item, i) => ({ ...item, title: 'Film ' + (i + 1) }))
+  floor.stock(items.slice(7).reverse())
+  const id = items[48].id
+  expect(floor.aisle(id)).toBe(0)
+  floor.stock(items.slice(0, 7))
+  expect(floor.contents(1)[0].id).toBe(id)
+  expect(floor.aisle(id)).toBe(1)
+  expect(floor.order.map((i) => floor.items[i].title)).toEqual(items.map((item) => item.title))
+  floor.stock([{ ...items[48], title: 'alpha' }])
+  expect(floor.order[0]).toBe(id)
+  floor.finish(new Set(items.slice(7).map((item) => item.key)))
+  expect(floor.count).toBe(1)
+  expect(floor.contents(0)[1].title).toBe('Film 8')
+})
+
+test('generated rooms form a stable path with reciprocal exits and matching shelf labels', () => {
+  const floor = new Floor('movie')
+  floor.stock(titles(480))
+  const layout = new Layout(() => 0.15)
+  layout.extend(3)
+  const start = structuredClone(layout.rooms)
+  layout.extend(floor.count)
+  expect(layout.rooms.slice(0, 3)).toEqual(start)
+  expect(layout.rooms[2].z).toBeLessThan(0)
+  for (const [i, room] of layout.rooms.entries()) {
+    expect(layout.at(room.x, room.z)).toBe(i)
+    const plan = floorPlan(layout, i, floor)
+    expect(plan.racks.map((r) => r.label)).toEqual(['Shelf A', 'Shelf B', 'Shelf C'])
+    expect(plan.exits).toHaveLength(i === 0 || i === floor.count - 1 ? 1 : 2)
+    for (const { x, z, aisle } of plan.exits) {
+      expect(Math.abs(x) + Math.abs(z)).toBe(1)
+      expect(layout.at(room.x + x * spacing, room.z + z * 12)).toBe(aisle - 1)
+      expect(
+        floorPlan(layout, aisle - 1, floor).exits.some(
+          (e) => e.aisle === i + 1 && e.x === -x && e.z === -z,
+        ),
+      ).toBe(true)
+    }
+  }
 })

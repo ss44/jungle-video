@@ -1,8 +1,22 @@
 import type { Collection } from './collection'
-import { genre, shelfNames } from './floor'
+import { genre, shelfNames, type Floor } from './floor'
 import { saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
+export function fillDirectory(select: HTMLSelectElement, floor: Floor) {
+  const options = [new Option('Aisle directory', '')]
+  for (let i = 0; i < floor.count; i++) {
+    const items = floor.contents(i)
+    options.push(
+      new Option(
+        `Aisle ${i + 1} · ${items[0].title} – ${items.at(-1)!.title} · ${genre(items)}`,
+        String(i),
+      ),
+    )
+  }
+  select.replaceChildren(...options)
+}
+
 const pageSize = 48
 export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: number) => void) {
   let collection = initial
@@ -20,34 +34,11 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   directory.onchange = () => {
     if (directory.value !== '') visit(Number(directory.value))
   }
-  const options = new Map<number, HTMLOptionElement>()
-  function updateDirectory(changed?: Set<number>) {
+  function updateDirectory() {
     const floor = collection.floor
     directory.hidden = !floor || !jump || !floor.count
     if (directory.hidden || !floor) return
-    if (!changed || !directory.length) {
-      options.clear()
-      directory.replaceChildren(new Option('Aisle directory', ''))
-    }
-    const indexes = changed ? new Set([...changed].map((id) => floor.aisle(id))) : floor.revisions.keys()
-    for (const i of indexes) {
-      const items = floor.contents(i)
-      let option = options.get(i)
-      if (!items.length) {
-        option?.remove()
-        options.delete(i)
-        continue
-      }
-      if (!option) {
-        option = new Option('', String(i))
-        let after = i + 1
-        while (after < floor.count && changed && !options.has(after)) after++
-        directory.add(option, options.get(after) ?? null)
-        options.set(i, option)
-      }
-      const type = items[0].type === 'show' ? 'TV' : 'Movies'
-      option.text = `Aisle ${i + 1} · ${type} · ${genre(items)} · ${items[0].title} – ${items.at(-1)!.title}`
-    }
+    fillDirectory(directory, floor)
   }
   let current = 0,
     onlySaved = false,
@@ -69,6 +60,14 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     el('.back').setAttribute('aria-hidden', String(!back))
     el('.synopsis').scrollTop = 0
   }
+  function updateLocation(id: number) {
+    locate.hidden = !collection.floor || !jump
+    if (collection.floor && jump) {
+      const { aisle, shelf, row } = collection.floor.locate(id)
+      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfNames[shelf]} · Row ${row + 1}`
+      locate.onclick = () => visit(aisle, id)
+    }
+  }
   function openTape(id: number) {
     detail?.abort()
     detail = new AbortController()
@@ -82,12 +81,7 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
     draw()
     collection.posters([id], draw, detail.signal)
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
-    locate.hidden = !collection.floor || !jump
-    if (collection.floor && jump) {
-      const { aisle, shelf, row } = collection.floor.locate(id)
-      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfNames[shelf]} · Row ${row + 1}`
-      locate.onclick = () => visit(aisle, id)
-    }
+    updateLocation(id)
     el('.spec').textContent = el('.meta').textContent = [
       m.year,
       collection.connection && collection.items[id].edition,
@@ -228,7 +222,6 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
   library.onclose = () => {
     if (library.open) return
     grid?.abort()
-    options.clear()
     directory.replaceChildren()
     el('#results').replaceChildren()
   }
@@ -266,9 +259,9 @@ export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: nu
       if (inspect.open && changed.has(current)) {
         if (collection.items[current]) openTape(current)
         else inspect.close()
-      }
+      } else if (inspect.open) updateLocation(current)
       if (library.open) {
-        updateDirectory(changed)
+        updateDirectory()
         renderResults(changed)
         if (inspect.open) order = matches.includes(current) ? matches : collection.order
       }

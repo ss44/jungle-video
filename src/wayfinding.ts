@@ -1,0 +1,174 @@
+import { grain, paint } from './art'
+import { themes, type Plan, type Pose } from './layout'
+
+type Context = CanvasRenderingContext2D
+const paper = '#fff5d8'
+const night = '#091631'
+
+function label(
+  c: Context,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  width: number,
+) {
+  c.font = size + 'px Anton'
+  c.textBaseline = 'middle'
+  c.fillStyle = color
+  c.fillText(text.toUpperCase(), x, y, width)
+}
+
+// Same north-up diagram for the directory, wall panels and ceiling.
+export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
+  const scaleX = plan.demo ? 23 : 30,
+    scaleZ = plan.demo ? 23 : 24
+  const { accent, ink } = themes[plan.theme]
+  c.fillStyle = night
+  c.fillRect(0, 0, 768, 432)
+  c.fillStyle = ink
+  c.fillRect(14, 14, 388, 404)
+  c.strokeStyle = accent
+  c.lineWidth = 3
+  c.strokeRect(45, 48, 326, 336)
+  c.textAlign = 'center'
+  label(c, 'N', 65, 30, 19, paper, 28)
+  for (const { x, z, aisle } of plan.exits) {
+    const px = 208 + x * 162 + (z ? 2.5 * scaleX : 0),
+      py = 216 + z * 167 + (x ? 3.35 * scaleZ : 0)
+    c.fillStyle = accent
+    c.fillRect(px - 40, py - 17, 80, 34)
+    label(c, String(aisle), px, py, 24, night, 70)
+  }
+  c.textAlign = 'left'
+  label(c, plan.title, 430, 55, 57, accent, 310)
+  for (let i = 0; i < 3; i++) {
+    c.fillStyle = [accent, '#ff812d', '#fe4251'][i]
+    c.fillRect(430, 100 + 7 * i, 307, 5)
+  }
+  plan.racks.forEach(({ x, z, angle, code, label: name, detail }, i) => {
+    c.save()
+    c.translate(208 + x * scaleX, 216 + z * scaleZ)
+    c.rotate(-angle)
+    c.fillStyle = accent
+    c.fillRect(-48, -16, 96, 32)
+    c.fillStyle = paper
+    c.fillRect(-48, 13, 96, 4)
+    c.rotate(angle)
+    c.textAlign = 'center'
+    label(c, code, 0, 0, 23, night, 27)
+    c.restore()
+    const y = plan.demo ? 151 + 39 * i : 170 + 88 * i
+    label(c, code, 430, y, 27, accent, 32)
+    label(c, detail || name, 474, y, plan.demo ? 26 : 32, paper, 268)
+  })
+  if (viewer) {
+    c.save()
+    c.translate(208 + viewer.x * scaleX, 216 + viewer.z * scaleZ)
+    c.rotate(-viewer.angle)
+    c.fillStyle = '#ff405d'
+    c.strokeStyle = '#fff'
+    c.beginPath()
+    c.moveTo(0, -17)
+    c.lineTo(12, 11)
+    c.lineTo(0, 6)
+    c.lineTo(-12, 11)
+    c.closePath()
+    c.fill()
+    c.stroke()
+    c.restore()
+  }
+  if (!plan.demo)
+    label(
+      c,
+      viewer ? 'YOU ARE HERE' : 'M   /   TELEPORT',
+      430,
+      395,
+      18,
+      viewer ? '#ff7387' : accent,
+      300,
+    )
+}
+
+export function guide(plan: Plan) {
+  const { ink, accent } = themes[plan.theme]
+  const w = plan.demo ? 768 : 640,
+    h = plan.demo ? 768 : 800
+  const unit = w / (plan.demo ? 14.4 : 9.6)
+  return paint(w, h, (c) => {
+    c.fillStyle = ink
+    c.fillRect(0, 0, w, h)
+    grain(c, 26000, 0.14)
+    c.translate(w / 2, h / 2)
+    c.strokeStyle = accent
+    c.globalAlpha = 0.25
+    for (let y = -h / 2; y < h / 2; y += 40) {
+      for (let x = -w / 2; x < w / 2; x += 40) {
+        c.save()
+        c.translate(x + 20, y + 20)
+        c.rotate((x + y) * 0.16)
+        c.beginPath()
+        if (plan.theme === 0) {
+          c.moveTo(-6, 5)
+          c.lineTo(0, -6)
+          c.lineTo(6, 5)
+          c.closePath()
+        } else if (plan.theme === 1) c.arc(0, 0, 7, 0, Math.PI * 1.55)
+        else if (plan.theme === 2) c.rect(-5, -5, 10, 10)
+        else {
+          c.moveTo(-7, -4)
+          c.lineTo(0, 3)
+          c.lineTo(7, -4)
+        }
+        c.lineWidth = 2
+        c.stroke()
+        c.restore()
+      }
+    }
+    c.globalAlpha = 1
+    // A carpet runner links the entrances via the open crossing in front of A.
+    const crossing = 3.35 * unit
+    for (const { x, z, aisle } of plan.exits) {
+      const lane = z ? 2.5 * unit : (x * w) / 2
+      const end = z ? (z * h) / 2 : crossing
+      c.beginPath()
+      c.moveTo(0, crossing)
+      c.lineTo(lane, crossing)
+      c.lineTo(lane, end)
+      c.lineJoin = 'round'
+      for (const [color, width] of [
+        [accent, 40],
+        [night, 35],
+      ] as const) {
+        c.strokeStyle = color
+        c.lineWidth = width
+        c.stroke()
+      }
+      c.save()
+      c.translate(lane - x * 72, end - z * 72)
+      c.rotate(Math.atan2(z, x))
+      c.textAlign = 'center'
+      label(c, String(aisle), -15, 0, 25, paper, 60)
+      label(c, '❯❯', 40, 0, 20, accent, 40)
+      c.restore()
+    }
+    for (const [i, rack] of plan.racks.entries()) {
+      c.save()
+      c.translate(rack.x * unit, rack.z * unit)
+      c.rotate(-rack.angle)
+      c.translate(0, unit * (i === 0 ? 0.85 : 1.08))
+      c.textAlign = 'center'
+      c.fillStyle = accent
+      c.fillRect(-50, -14, 100, 28)
+      label(c, plan.demo ? rack.label : 'Shelf ' + rack.code, 0, 0, 20, night, 90)
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < 3; j++) {
+          c.fillStyle = [accent, '#ff812d', '#fe4251'][j]
+          c.fillRect(55 * side, j * 9 - 12, side * (42 - j * 6), 6)
+        }
+      }
+      c.restore()
+    }
+  })
+}

@@ -15,6 +15,7 @@ import {
   ChevronRight,
   ChevronDown,
   UsersRound,
+  Map as MapIcon,
   Rotate3d,
   Mouse,
   Move,
@@ -23,12 +24,13 @@ import * as T from 'three'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
 import { demo } from './collection'
-import { fixtures, spacing } from './floor'
+import { drawMap } from './wayfinding'
 import { createStore } from './store'
-import { setupLibrary } from './library'
+import { fillDirectory, setupLibrary } from './library'
 import { el } from './dom'
 
 const icons = {
+  Map: MapIcon,
   Search,
   Bookmark,
   Maximize,
@@ -77,6 +79,7 @@ async function start() {
   function setupPlex() {
     setupAccount(
       (next) => {
+        el<HTMLDialogElement>('#travel').close()
         store?.dispose()
         collection.dispose()
         collection = next
@@ -89,7 +92,8 @@ async function start() {
       (changed) => {
         library.update(changed)
         if (!context) return
-        if (hover && changed.has(hover.userData.id)) highlight()
+        if (hover) highlight()
+        if (travel.open) showMap(Number(destination.value))
         if (aisle >= (collection.floor?.count ?? 0)) jump(0)
         else {
           sync()
@@ -130,7 +134,7 @@ async function start() {
     dirty = true
   }
   function sync(walking = false) {
-    const index = store.sync(camera.position.x)
+    const index = store.sync(camera.position)
     if (walking && aisle === index) return
     aisle = index
     const count = collection.floor?.count ?? 0
@@ -147,8 +151,8 @@ async function start() {
     if (!tape) return
     const { shelf } = collection.floor.locate(id)
     const target = tape.getWorldPosition(new T.Vector3())
-    yaw = fixtures[shelf].angle
-    const distance = 1.55
+    yaw = store.room(index).racks[shelf].angle
+    const distance = shelf ? 1.38 : 1.55
     camera.position.set(target.x + distance * Math.sin(yaw), 1.55, target.z + distance * Math.cos(yaw))
     pitch = Math.atan2(target.y - camera.position.y, distance)
     highlight(tape, innerWidth / 2, innerHeight / 2)
@@ -158,12 +162,13 @@ async function start() {
   el('#aisleNext').onclick = () => jump(aisle + 1)
   function reset() {
     camera.position.set(
-      aisle * spacing,
+      store.room(aisle).x,
       1.55,
-      Math.min(
-        5.1,
-        Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
-      ),
+      store.room(aisle).z +
+        Math.min(
+          5.1,
+          Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
+        ),
     )
     sync()
     yaw = 0
@@ -171,6 +176,54 @@ async function start() {
     dirty = true
     highlight()
   }
+  const travel = el<HTMLDialogElement>('#travel')
+  const destination = el<HTMLSelectElement>('#destination')
+  function showMap(index: number) {
+    const floor = collection.floor
+    destination.hidden = !floor || floor.count < 2
+    if (floor) {
+      index = Math.max(0, Math.min(index, floor.count - 1))
+      fillDirectory(destination, floor)
+      destination.value = String(index)
+    }
+    const plan = store.plan(index)
+    const origin = store.room(index)
+    const viewer =
+      index === aisle
+        ? { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
+        : undefined
+    drawMap(el<HTMLCanvasElement>('#travel canvas').getContext('2d')!, plan, viewer)
+    const buttons = plan.racks.map((rack, shelf) => {
+      const button = document.createElement('button')
+      const code = document.createElement('b')
+      code.textContent = rack.code
+      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + rack.detail)
+      button.append(code, plan.demo ? rack.label : rack.detail)
+      button.onclick = () => {
+        travel.close()
+        jump(index)
+        if (shelf) {
+          const room = store.room(index)
+          yaw = rack.angle
+          pitch = -0.16
+          const distance = plan.demo ? 2.32 : 1.86
+          camera.position.set(
+            room.x + rack.x + Math.sin(yaw) * distance,
+            1.55,
+            room.z + rack.z + Math.cos(yaw) * distance,
+          )
+          sync()
+        }
+        canvas.focus()
+      }
+      return button
+    })
+    el('#destinations').replaceChildren(...buttons)
+    if (!travel.open) travel.showModal()
+  }
+  destination.onchange = () => showMap(Number(destination.value))
+  el('#teleport').onclick = () => showMap(aisle)
+  el('#travel .close').onclick = () => travel.close()
   resize()
   window.addEventListener('resize', resize)
   el('.brand').onclick = reset
@@ -265,6 +318,10 @@ async function start() {
   window.addEventListener('keydown', (e) => {
     if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
     const k = e.key.toLowerCase()
+    if (k === 'm') {
+      showMap(aisle)
+      return
+    }
     if (k === '/') {
       e.preventDefault()
       library.browse(false)

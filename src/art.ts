@@ -28,7 +28,7 @@ export const colors = [
   '#e52f24',
   '#ffd281',
 ]
-function grain(c: Context, n: number, range: number) {
+export function grain(c: Context, n: number, range: number) {
   const { width: w, height: h } = c.canvas
   for (let i = 0; i < n; i++) {
     c.fillStyle = Math.random() > 0.5 ? '#fff' : '#000'
@@ -36,38 +36,6 @@ function grain(c: Context, n: number, range: number) {
     c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2)
   }
   c.globalAlpha = 1
-}
-export function carpet() {
-  const t = paint(768, 768, (c) => {
-    c.fillStyle = '#233366'
-    c.fillRect(0, 0, 768, 768)
-    for (let i = 0; i < 1750; i++) {
-      c.save()
-      c.translate(Math.random() * 768, Math.random() * 768)
-      c.rotate(Math.random() * 6.28)
-      c.strokeStyle = [
-        '#44588e',
-        '#616195',
-        '#172855',
-        '#15204c',
-        '#34538e',
-        '#a46066',
-        '#4387a1',
-        '#b79366',
-      ][Math.floor(Math.random() * 8)]
-      c.lineWidth = 2
-      c.beginPath()
-      c.moveTo(0, 0)
-      c.lineTo(7, 3)
-      if (i % 5 === 0) c.lineTo(10, -3)
-      c.stroke()
-      c.restore()
-    }
-    grain(c, 240000, 0.17)
-  })
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(5, 5)
-  return t
 }
 export function ceiling() {
   const t = paint(512, 512, (c) => {

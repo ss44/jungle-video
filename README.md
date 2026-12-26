@@ -6,7 +6,7 @@ _Your Plex library, back on tape._
 
 Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. The demo has 12 fictional movies with original cover artwork.
 
-![The New Releases display between the Action and Comedy shelves](docs/store.png)
+![The New Releases display between two genre shelves](docs/store.png)
 
 ## Using the store
 
@@ -24,7 +24,9 @@ The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchabl
 
 Open search and select **Refresh libraries** to check for additions, edits and removals. The store reads all movie and TV libraries in pages and updates the affected shelves in place. Search results grow during the import. If the connection drops, you can still browse the titles already loaded and retry from search. An incomplete import never replaces a saved catalog or removes missing titles from My List.
 
-Each Plex item keeps its shelf position for the life of the tab, including when you switch away from a server and return. Two editions with separate Plex IDs get separate locations. Signs show the most common primary genre on each shelf. Small collections start with just a center display. Larger collections add side shelves and connected aisles.
+Plex titles run alphabetically across aisles, from Shelf A through C and from the top row down. Numbers sort naturally, so Film 2 comes before Film 10. New titles can shift cases during an import. Separate editions keep distinct locations, and **Find on shelf** follows each case to its current position.
+
+Each visit shuffles the demo sections or generates a route through the Plex aisles. Follow the patterned floor guides and check the wall and ceiling maps for exits. Select **Teleport** or press **M** to see your position, choose an aisle and jump to a shelf. In the demo, pick a genre or New Releases.
 
 ## Play on another device
 
@@ -62,6 +64,7 @@ If remote access fails and Plex lists a secure local address, choose **Try local
 | Flip                         | Click the case or press F  | Tap the case       |
 | Browse adjacent titles       | Left and right arrows      | On-screen arrows   |
 | Put back                     | Esc or Put back            | Put back           |
+| Teleport to a section        | M or Teleport              | Map button         |
 | Find a title                 | / or the search icon       | Search icon        |
 | Return to the center display | Home or the Aisle 95 logo  | Aisle 95 logo      |
 
