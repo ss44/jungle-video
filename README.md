@@ -13,12 +13,18 @@ Walk through a ’90s video rental store, pick up a VHS case, and flip it over t
 1. Choose **Sign in with Plex** and then **Continue to Plex**. Plex opens in the same tab.
 2. Approve Aisle 95 on Plex. Plex returns you to the server list automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
 3. Choose an owned or shared server and a movie or TV library. No server address or personal API key is required.
-4. Browse 48 titles per aisle or search the entire selected library by title, year or genre. The wall sign shows your server name. The central rack shows the library name.
+4. Start browsing as soon as the first batch arrives. Walk left or right along the front of the shelves to reach neighboring aisles. Select the aisle number to open the directory, or search the imported titles by name, year, genre or edition. Select **Find on shelf** on a tape to face its exact location.
 5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same library remembers the episode you picked.
 6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and tape. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
 7. Select the server name to change servers, change libraries or sign out of Aisle 95.
 
 The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
+
+## Refreshing the shelves
+
+Open search and select **Refresh library** to check for additions, edits and removals. The store reads the library in pages and updates the affected shelves in place. Search results grow during the import. If the connection drops, you can still browse the titles already loaded and retry from search.
+
+Each Plex item keeps its shelf position for the life of the tab, including when you switch away from a library and return. Two editions with separate Plex IDs get separate locations. Signs show the most common primary genre on each shelf. Small collections start with just a center display. Larger collections add side shelves and connected aisles.
 
 ## Play on another device
 
@@ -72,6 +78,8 @@ AISLE_WEBKIT=1 npm test
 ```
 
 Set `CHROMIUM_PATH` to use an existing Chromium installation. Browser tests cover desktop, touch, reduced motion, WebGL fallback and simulated Plex responses. No CI secrets or real accounts are needed. Testing an approved account on real servers remains a manual validation step.
+
+See the [Phase 3 benchmark](docs/phase-3-validation.md) for simulated libraries of 10, 1,000 and 50,000 titles.
 
 ## Releases and next phases
 

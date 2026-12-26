@@ -12,9 +12,12 @@ import {
   type Connection,
   type Section,
 } from './plex'
-import { plexCollection, type Collection } from './collection'
+import { plexCollection } from './collection'
 
-export function setupAccount(enter: (collection: Collection) => void) {
+export function setupAccount(
+  enter: (collection: ReturnType<typeof plexCollection>) => void,
+  update: (changed: Set<number>) => void,
+) {
   const panel = el<HTMLDialogElement>('#account')
   const status = el('#accountStatus')
   const options = el('#options')
@@ -22,6 +25,15 @@ export function setupAccount(enter: (collection: Collection) => void) {
   const signOut = el('#signOut')
   let token = '',
     operation = new AbortController()
+  const locations = new Map<string, Map<string, number>>()
+  let importing: AbortController | undefined
+  const refresh = el<HTMLButtonElement>('#refresh')
+  function progress(message: string, busy: boolean, incomplete = false) {
+    refresh.disabled = busy
+    el('#catalogStatus').textContent = message
+    el('#stockStatus').textContent = message
+    el('#stockStatus').hidden = !busy && !incomplete
+  }
   const lists = new Map<string, Set<string>>()
   function action(text: string, run: () => void, description?: string) {
     const button = document.createElement('button')
@@ -142,29 +154,63 @@ export function setupAccount(enter: (collection: Collection) => void) {
   }
   function load(connection: Connection, section: Section) {
     const back = () => showSections(connection)
-    void run(
-      section.title,
-      'Stocking the shelves…',
-      async (signal) => {
-        const items = await readLibrary(connection, section, signal, (n, total) => {
-          if (!signal.aborted)
-            status.textContent = 'Loaded ' + n + (total ? ' of ' + total : '') + ' titles…'
-        })
+    const key = connection.server.clientIdentifier + ':' + section.key
+    if (!lists.has(key)) lists.set(key, new Set())
+    if (!locations.has(key)) locations.set(key, new Map())
+    const next = plexCollection(connection, section, locations.get(key)!, lists.get(key)!)
+    let entered = false
+    async function scan(signal: AbortSignal) {
+      const seen = new Set<string>()
+      try {
+        for await (const { items, total } of readLibrary(connection, section, signal)) {
+          signal.throwIfAborted()
+          for (const item of items) seen.add(item.key)
+          const changed = next.floor.stock(items)
+          if (!entered) {
+            // Transfer the remaining requests to the store before closing the account dialog.
+            importing?.abort()
+            importing = operation
+            operation = new AbortController()
+            entered = true
+            el('#plex span').textContent = connection.server.name
+            el('#plex').title = 'Change Plex server or library'
+            refresh.onclick = () => {
+              importing?.abort()
+              importing = new AbortController()
+              progress('Checking for changes…', true)
+              void scan(importing.signal)
+            }
+            panel.close()
+            enter(next)
+          } else if (changed.size) {
+            next.invalidate(changed)
+            update(changed)
+          }
+          progress('Checked ' + seen.size + (total ? ' of ' + total : '') + ' titles…', true)
+        }
         signal.throwIfAborted()
-        if (!items.length) {
+        if (!entered) {
           status.textContent = 'This library is empty. Choose another library.'
           return
         }
-        const key = connection.server.clientIdentifier + ':' + section.key
-        if (!lists.has(key)) lists.set(key, new Set())
-        const next = plexCollection(connection, section, items, lists.get(key)!)
-        el('#plex span').textContent = connection.server.name
-        el('#plex').title = 'Change Plex server or library'
-        enter(next)
-        panel.close()
-      },
-      back,
-    )
+        const removed = next.floor.finish(seen)
+        for (const saved of next.saved) if (!seen.has(saved)) next.saved.delete(saved)
+        next.invalidate(removed)
+        update(removed)
+        progress(seen.size + (seen.size === 1 ? ' title' : ' titles'), false)
+      } catch (error) {
+        if (signal.aborted) return
+        if (!entered) throw error
+        progress('Import incomplete. Open search to refresh.', false, true)
+      } finally {
+        if (importing?.signal === signal) importing = undefined
+      }
+    }
+    if (importing) {
+      importing.abort()
+      progress('Import incomplete. Open search to refresh.', false, true)
+    }
+    void run(section.title, 'Stocking the shelves…', scan, back)
   }
   const pending = takeLogin()
   if (pending !== undefined) {
@@ -198,7 +244,9 @@ export function setupAccount(enter: (collection: Collection) => void) {
   }
   signOut.onclick = () => {
     operation.abort()
+    importing?.abort()
     token = ''
+    locations.clear()
     lists.clear()
     location.reload()
   }

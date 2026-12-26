@@ -112,10 +112,11 @@ export function fade(radial = false) {
     c.fillRect(0, 0, 256, 256)
   })
 }
-export function marquee(label: string, large: boolean) {
+export function marquee(label: string, large: boolean, scale = 1) {
   const w = large ? 2048 : 1024,
     h = large ? 208 : 220
-  return paint(w, h, (c) => {
+  return paint(w * scale, h * scale, (c) => {
+    c.scale(scale, scale)
     const bg = c.createLinearGradient(0, 0, 0, h)
     bg.addColorStop(0, '#254aa1')
     bg.addColorStop(0.55, '#123583')
