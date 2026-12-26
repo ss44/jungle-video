@@ -1,7 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { Floor, categorySummary, fixtures, mediaLabel, spacing } from '../src/floor'
-import { Layout, floorPlan } from '../src/layout'
-import { resolveShopperPosition } from '../src/layout'
+import {
+  Layout,
+  demoFloorplans,
+  demoLayout,
+  floorPlan,
+  isOrthogonalAngle,
+  plexFloorplans,
+  resolveShopperPosition,
+  selectPopularPosters,
+} from '../src/layout'
 import type { PlexMovie } from '../src/plex'
 
 function titles(size: number) {
@@ -143,4 +151,72 @@ test('occupied aisle helpers label mixed aisles accurately', () => {
   expect(mediaLabel([{ type: 'movie' } as PlexMovie])).toBe('Movies')
   expect(mediaLabel([{ type: 'show' } as PlexMovie])).toBe('TV')
   expect(mediaLabel([{ type: 'movie' } as PlexMovie, { type: 'show' } as PlexMovie])).toBe('Movies & TV')
+})
+
+test('all demo and Plex floorplans use strictly straightened orthogonal shelves and vary room layouts', () => {
+  for (const [style, poses] of Object.entries(demoFloorplans)) {
+    expect(poses, style).toHaveLength(6)
+    for (const pose of poses) expect(isOrthogonalAngle(pose.angle), `${style}`).toBe(true)
+  }
+  for (const [style, poses] of Object.entries(plexFloorplans)) {
+    expect(poses, style).toHaveLength(3)
+    for (const pose of poses) expect(isOrthogonalAngle(pose.angle), `${style}`).toBe(true)
+  }
+
+  // Demo floorplans pick across distinct styles while keeping every shelf straight.
+  const seenDemoStyles = new Set<string>()
+  for (const seed of [0.05, 0.45, 0.85]) {
+    const built = demoLayout(undefined, () => seed)
+    seenDemoStyles.add(built.style)
+    for (const sec of built.sections) expect(isOrthogonalAngle(sec.angle)).toBe(true)
+  }
+  expect(seenDemoStyles.size).toBe(3)
+
+  // Generated Plex rooms vary floorplan styles without back-to-back repeats and keep shelves orthogonal.
+  let step = 0
+  const seq = [0.1, 0.7, 0.3, 0.9, 0.2, 0.6, 0.4, 0.8]
+  const layout = new Layout(() => seq[step++ % seq.length]!)
+  layout.extend(12)
+  const seenPlexStyles = new Set<string>()
+  for (const [i, room] of layout.rooms.entries()) {
+    seenPlexStyles.add(room.style)
+    if (i > 0) expect(room.style).not.toBe(layout.rooms[i - 1]!.style)
+    for (const rack of room.racks) expect(isOrthogonalAngle(rack.angle)).toBe(true)
+  }
+  expect(seenPlexStyles.size).toBeGreaterThanOrEqual(3)
+})
+
+test('selectPopularPosters picks from higher-popularity movies and randomly sorts them without duplicates', () => {
+  const candidates = Array.from({ length: 30 }, (_, i) => i)
+  // Higher ID = higher popularity score (29 is most popular, 0 is least popular).
+  const score = (id: number) => id * 10
+  let s1 = 1
+  const rng1 = () => {
+    s1 = (s1 * 16807) % 2147483647
+    return (s1 - 1) / 2147483646
+  }
+  let s2 = 999
+  const rng2 = () => {
+    s2 = (s2 * 16807) % 2147483647
+    return (s2 - 1) / 2147483646
+  }
+
+  const pickA = selectPopularPosters(candidates, score, 6, rng1)
+  const pickB = selectPopularPosters(candidates, score, 6, rng2)
+
+  expect(pickA).toHaveLength(6)
+  expect(new Set(pickA).size).toBe(6)
+  // Every selected poster comes from the top popular pool (top 16 of 30 => IDs 14..29).
+  for (const id of [...pickA, ...pickB]) expect(id).toBeGreaterThanOrEqual(14)
+  // Different RNG seeds produce distinct random orderings.
+  expect(pickA).not.toEqual(pickB)
+  // Not strictly sorted descending by popularity (randomly sorted).
+  const sortedDesc = [...pickA].sort((a, b) => b - a)
+  expect(pickA).not.toEqual(sortedDesc)
+
+  // Small section backfills from fallback only when needed, with no duplicates.
+  const backfilled = selectPopularPosters([2, 5], score, 5, rng1, [5, 10, 20, 25, 29])
+  expect(backfilled).toHaveLength(5)
+  expect(new Set(backfilled).size).toBe(5)
+  expect(backfilled).toEqual(expect.arrayContaining([2, 5]))
 })

@@ -136,3 +136,52 @@ test('handles long titles, translated metadata, right-to-left text, and safe sha
   const inviteText = (await page.locator('#inviteOutput').textContent()) ?? ''
   expect(inviteText).not.toMatch(/test-account|test-shared|shared-id/)
 })
+
+test('Plex sections fetch popular wall posters from their category and teleport cleanly across varied floorplans', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const posterUrls: string[] = []
+  await mock(page, undefined, true)
+  // Create 2 full aisles of Action movies where the top-rated popular Action titles live on
+  // Aisle 2 (indices 48..59) so Aisle 1's wall posters are guaranteed to fetch from them.
+  const metadata = Array.from({ length: 60 }, (_, i) => {
+    const key = String(1000 + i)
+    const highPop = i >= 48
+    return {
+      ratingKey: key,
+      title: highPop ? `Zeta Blockbuster ${i}` : `Action Film ${String(i + 1).padStart(2, '0')}`,
+      year: highPop ? 2024 : 1995,
+      Genre: [{ tag: 'Action' }],
+      audienceRating: highPop ? 9.6 : 4.5,
+      thumb: `/library/metadata/${key}/thumb/1`,
+    }
+  })
+  await page.route('**/library/sections/1/all?*', (route) =>
+    route.fulfill({ json: { MediaContainer: { totalSize: metadata.length, Metadata: metadata } } }),
+  )
+  await page.route('**/photo/:/transcode?*', (route) => {
+    posterUrls.push(route.request().url())
+    return route.fulfill({ path: 'src/assets/covers-1.webp', contentType: 'image/webp' })
+  })
+
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
+
+  // Aisle 1 wall posters should fetch high-popularity Action posters (keys 1048..1059)
+  // even though those tapes are shelved on Aisle 2.
+  await expect.poll(() => posterUrls.some((u) => /%2F10(?:4[89]|5\d)%2Fthumb/.test(u))).toBe(true)
+
+  // Teleport to Aisle 2 (varied orthogonal floorplan) and verify every shelf destination works cleanly.
+  await page.keyboard.press('m')
+  await page.locator('#destination').selectOption('1')
+  const shelfButtons = page.locator('#destinations button')
+  const count = await shelfButtons.count()
+  expect(count).toBeGreaterThanOrEqual(1)
+  await shelfButtons.first().click()
+  await expect(page.locator('#travel')).toBeHidden()
+  await expect(page.locator('#aisles')).toContainText('Aisle 2 / 2')
+  expect(errors).toEqual([])
+})

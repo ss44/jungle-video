@@ -12,6 +12,9 @@ import type { Collection } from './collection'
 import { catalog } from './catalog'
 
 export type Pose = { x: number; z: number; angle: number }
+export type FloorplanStyle = 'gallery' | 'island' | 'alcove' | 'corridor' | 'courtyard'
+export type DemoFloorplanStyle = 'classic' | 'alcoves' | 'gondola'
+
 export const themes = [
   { ink: '#142451', accent: '#ffbf39' },
   { ink: '#0c3947', accent: '#5ce7bd' },
@@ -20,8 +23,109 @@ export const themes = [
 ] as const
 
 export type DemoSection = { label: string; ids: number[]; x: number; z: number; angle: number }
+export type DemoLayout = { style: DemoFloorplanStyle; sections: DemoSection[] }
 
-export function demoSections(collection?: Collection, random = Math.random): DemoSection[] {
+const halfPi = Math.PI / 2
+
+// Every shelf uses strict orthogonal angles (0, ±π/2, π). Store character comes
+// from distinct walkable floorplan geometries rather than crooked fixtures.
+export const demoFloorplans: Record<DemoFloorplanStyle, readonly Pose[]> = {
+  classic: [
+    { x: -5.65, z: -1.95, angle: halfPi },
+    { x: 5.65, z: -1.95, angle: -halfPi },
+    { x: -5.65, z: 4.15, angle: halfPi },
+    { x: 5.65, z: 4.15, angle: -halfPi },
+    { x: -2.85, z: -6.0, angle: 0 },
+    { x: 2.85, z: -6.0, angle: 0 },
+  ],
+  alcoves: [
+    { x: -5.75, z: -1.8, angle: halfPi },
+    { x: 5.75, z: -1.8, angle: -halfPi },
+    { x: -4.55, z: 3.85, angle: Math.PI },
+    { x: 4.55, z: 3.85, angle: Math.PI },
+    { x: -2.85, z: -6.0, angle: 0 },
+    { x: 2.85, z: -6.0, angle: 0 },
+  ],
+  gondola: [
+    { x: -3.3, z: 1.55, angle: halfPi },
+    { x: -4.24, z: 1.55, angle: -halfPi },
+    { x: 5.75, z: -1.8, angle: -halfPi },
+    { x: 4.55, z: 3.85, angle: Math.PI },
+    { x: -2.85, z: -6.0, angle: 0 },
+    { x: 2.85, z: -6.0, angle: 0 },
+  ],
+}
+
+export const plexFloorplans: Record<FloorplanStyle, readonly [Pose, Pose, Pose]> = {
+  gallery: [
+    { ...fixtures[0]! },
+    { x: -3.75, z: -2.25, angle: halfPi },
+    { x: 3.75, z: -2.25, angle: -halfPi },
+  ],
+  island: [
+    { ...fixtures[0]! },
+    { x: 0, z: -1.28, angle: Math.PI },
+    { x: 3.75, z: -2.25, angle: -halfPi },
+  ],
+  alcove: [{ ...fixtures[0]! }, { x: -0.8, z: -4.45, angle: 0 }, { x: -3.75, z: -1.9, angle: halfPi }],
+  corridor: [{ ...fixtures[0]! }, { x: -1.8, z: -4.35, angle: 0 }, { x: 3.85, z: -2.6, angle: -halfPi }],
+  courtyard: [
+    { ...fixtures[0]! },
+    { x: 0, z: -1.28, angle: Math.PI },
+    { x: -3.75, z: -2.25, angle: halfPi },
+  ],
+}
+
+const demoStyles: readonly DemoFloorplanStyle[] = ['classic', 'alcoves', 'gondola']
+const plexStyles: readonly FloorplanStyle[] = ['gallery', 'island', 'alcove', 'corridor', 'courtyard']
+
+export function isOrthogonalAngle(angle: number) {
+  const turns = Math.round(angle / halfPi)
+  return Math.abs(angle - turns * halfPi) < 1e-6
+}
+
+export function selectPopularPosters(
+  candidates: number[],
+  score: (id: number) => number,
+  count: number,
+  random = Math.random,
+  fallback: number[] = [],
+): number[] {
+  if (count <= 0) return []
+  const pickPool = (source: number[], exclude: Set<number>, need: number) => {
+    const unique: number[] = []
+    const seen = new Set(exclude)
+    for (const id of source) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      unique.push(id)
+    }
+    if (!unique.length) return []
+    unique.sort((a, b) => score(b) - score(a) || a - b)
+    const poolSize = Math.min(
+      unique.length,
+      Math.max(need, Math.min(16, Math.ceil(unique.length * 0.6))),
+    )
+    const pool = unique.slice(0, poolSize)
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
+    }
+    return pool.slice(0, need)
+  }
+  const chosen = pickPool(candidates, new Set(), count)
+  if (chosen.length < count && fallback.length) {
+    const extra = pickPool(fallback, new Set(chosen), count - chosen.length)
+    chosen.push(...extra)
+    for (let i = chosen.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[chosen[i], chosen[j]] = [chosen[j]!, chosen[i]!]
+    }
+  }
+  return chosen
+}
+
+export function demoLayout(collection?: Collection, random = Math.random): DemoLayout {
   let raw: { label: string; ids: number[] }[]
   if (collection?.discovery) {
     const comingSoonIds = collection.order.filter((id) => {
@@ -78,17 +182,22 @@ export function demoSections(collection?: Collection, random = Math.random): Dem
     const j = Math.floor(random() * (i + 1))
     ;[raw[i], raw[j]] = [raw[j]!, raw[i]!]
   }
+  const style = demoStyles[Math.floor(random() * demoStyles.length)]!
+  const poses = demoFloorplans[style]
   const items = collection?.items ?? catalog
-  return raw.map(({ label, ids }, i) => {
+  const sections = raw.map(({ label, ids }, i) => {
     const sorted = [...ids].sort((a, b) => alphabetical(items[a]?.title ?? '', items[b]?.title ?? ''))
-    const side = i % 2 ? 1 : -1
-    if (i >= 4) return { label, ids: sorted, x: side * 2.7, z: -5.9, angle: 0 }
-    const angle = -side * (Math.PI / 2 - random() * 0.19)
-    return { label, ids: sorted, x: side * (4.32 + random() * 0.55), z: i < 2 ? -1.26 : 4.05, angle }
+    const pose = poses[i]!
+    return { label, ids: sorted, x: pose.x, z: pose.z, angle: pose.angle }
   })
+  return { style, sections }
 }
 
-export type Room = { x: number; z: number; racks: Pose[]; theme: number }
+export function demoSections(collection?: Collection, random = Math.random): DemoSection[] {
+  return demoLayout(collection, random).sections
+}
+
+export type Room = { x: number; z: number; racks: Pose[]; theme: number; style: FloorplanStyle }
 
 // Grow only into a fresh column or along one vertical run. Every new aisle
 // has a walkable predecessor and never overlaps an already stocked room.
@@ -108,21 +217,19 @@ export class Layout {
           z += this.random() < 0.5 ? -depth : depth
         else x += spacing
       }
-      const racks = fixtures.map((rack, i) =>
-        i === 0
-          ? { ...rack }
-          : {
-              ...rack,
-              z: -2.65 + this.random() * 3.7,
-              angle: rack.angle + (this.random() - 0.5) * 0.32,
-            },
-      )
-      if (this.random() < 0.5) [racks[1], racks[2]] = [racks[2]!, racks[1]!]
+      // Keep Aisle 1 (index 0) anchored on the center showcase shelf; vary subsequent
+      // rooms across distinct orthogonal floorplans without repeating back-to-back.
+      let style: FloorplanStyle = 'gallery'
+      if (previous) {
+        const options = plexStyles.filter((s) => s !== previous.style)
+        style = options[Math.floor(this.random() * options.length)]!
+      }
+      const racks = plexFloorplans[style].map((rack) => ({ ...rack }))
       const theme = previous
         ? (previous.theme + 1 + Math.floor(this.random() * (themes.length - 1))) % themes.length
         : Math.floor(this.random() * themes.length)
       this.cells.set(this.cell(x, z), this.rooms.length)
-      this.rooms.push({ x, z, racks, theme })
+      this.rooms.push({ x, z, racks, theme, style })
     }
   }
 
@@ -145,6 +252,7 @@ export type Plan = {
   title: string
   theme: number
   demo: boolean
+  style: FloorplanStyle | DemoFloorplanStyle
   racks: Destination[]
   exits: { x: number; z: number; aisle: number }[]
 }
@@ -155,14 +263,16 @@ export function floorPlan(
   floor?: Floor,
   sections: DemoSection[] = [],
   centerLabel = 'New Releases',
+  demoStyle: DemoFloorplanStyle = 'classic',
 ): Plan {
   const currentRoom = layout.rooms[index] ?? layout.rooms[0]!
-  const { x, z, theme, racks } = currentRoom
+  const { x, z, theme, racks, style } = currentRoom
   if (!floor)
     return {
       title: 'Store guide',
       theme,
       demo: true,
+      style: demoStyle,
       exits: [],
       racks: [{ ...fixtures[0]!, label: centerLabel }, ...sections].map((rack, i) => ({
         x: rack.x,
@@ -195,7 +305,7 @@ export function floorPlan(
       z: Math.sign(layout.rooms[i]!.z - z),
       aisle: i + 1,
     }))
-  return { title: 'Aisle ' + (index + 1), theme, demo: false, racks: destinations, exits }
+  return { title: 'Aisle ' + (index + 1), theme, demo: false, style, racks: destinations, exits }
 }
 
 export type ShopperObstacle = { x: number; z: number; w: number; d: number; a: number }

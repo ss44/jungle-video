@@ -20,7 +20,7 @@ function label(
   c.fillText(text.toUpperCase(), x, y, width)
 }
 
-// Same north-up diagram for the directory, wall panels and ceiling.
+// Same north-up diagram for the directory, wall panels and hanging ceiling sign.
 export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
   const scaleX = plan.demo ? 23 : 30,
     scaleZ = plan.demo ? 23 : 24
@@ -48,16 +48,18 @@ export function drawMap(c: Context, plan: Plan, viewer?: Pose) {
     c.fillRect(430, 100 + 7 * i, 307, 5)
   }
   plan.racks.forEach(({ x, z, angle, code, label: name, category, detail }, i) => {
+    const hw = plan.demo ? (i === 0 ? 37 : 48) : 45
+    const hd = 10
     c.save()
     c.translate(208 + x * scaleX, 216 + z * scaleZ)
     c.rotate(-angle)
     c.fillStyle = accent
-    c.fillRect(-48, -16, 96, 32)
+    c.fillRect(-hw, -hd, hw * 2, hd * 2)
     c.fillStyle = paper
-    c.fillRect(-48, 13, 96, 4)
+    c.fillRect(-hw, hd - 3, hw * 2, 3)
     c.rotate(angle)
     c.textAlign = 'center'
-    label(c, code, 0, 0, 23, night, 27)
+    label(c, code, 0, 0, 19, night, 24)
     c.restore()
     if (plan.demo) {
       const y = 151 + 39 * i
@@ -134,6 +136,25 @@ export function guide(plan: Plan) {
       }
     }
     c.globalAlpha = 1
+    // Subtle carpet zone framing tailored to each room's floorplan style.
+    c.save()
+    c.strokeStyle = accent
+    c.globalAlpha = 0.42
+    c.lineWidth = 6
+    if (plan.style === 'island' || plan.style === 'courtyard') {
+      c.strokeRect(-2.15 * unit, -2.25 * unit, 4.3 * unit, 2.85 * unit)
+    } else if (plan.style === 'alcove') {
+      c.strokeRect(-3.45 * unit, -4.0 * unit, 4.7 * unit, 3.25 * unit)
+    } else if (plan.style === 'corridor') {
+      c.strokeRect(-3.55 * unit, -3.9 * unit, 3.6 * unit, 3.15 * unit)
+    } else if (plan.style === 'alcoves') {
+      c.strokeRect(-6.5 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
+      c.strokeRect(2.4 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
+    } else if (plan.style === 'gondola') {
+      c.strokeRect(-5.1 * unit, -1.05 * unit, 2.65 * unit, 5.2 * unit)
+      c.strokeRect(2.4 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
+    }
+    c.restore()
     // A carpet runner links the entrances via the open crossing in front of Shelf A.
     const crossing = 3.35 * unit
     for (const { x, z, aisle } of plan.exits) {
