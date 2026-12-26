@@ -1,5 +1,4 @@
 import { el } from './dom'
-import { recordDiagnostic, recordImportTiming } from './diagnostics'
 import {
   beginLogin,
   takeLogin,
@@ -171,7 +170,6 @@ export function setupAccount(
       if (signal.aborted || operation.signal !== signal) return
       // Detect revoked or expired remembered token and offer clean recovery.
       if (err instanceof PlexError && (err.status === 401 || err.status === 403) && keep && !connected) {
-        recordDiagnostic('auth_revoked', err.status)
         forget()
         token = ''
         keep = false
@@ -571,7 +569,6 @@ export function setupAccount(
     }
 
     async function scan(active: AbortSignal, cached?: PlexMovie[], refreshSections = false) {
-      const scanStarted = performance.now()
       const seen = new Set<string>()
       const failed: string[] = []
       let authFailure: PlexError | undefined
@@ -638,7 +635,6 @@ export function setupAccount(
           )
         }
         if (failed.length) {
-          recordDiagnostic('partial_import', authFailure?.status)
           report('Import incomplete. Open search to refresh.', false, true)
           warn('Couldn’t load ' + failed.join(', ') + '. Open search to retry.')
           return
@@ -661,12 +657,10 @@ export function setupAccount(
           )
         )
           warn('Your catalog is too large to save. It will reload from Plex next time.')
-        recordImportTiming(performance.now() - scanStarted, seen.size)
         report(seen.size + (seen.size === 1 ? ' title' : ' titles'), false)
       } catch (error) {
         if (active.aborted) return
         if (!entered) throw error
-        recordDiagnostic('partial_import', error instanceof PlexError ? error.status : undefined)
         report('Import incomplete. Open search to refresh.', false, true)
         if (error instanceof PlexError && (error.status === 401 || error.status === 403))
           warn(error.message)
@@ -681,7 +675,6 @@ export function setupAccount(
   const pending = takeLogin()
   const saved = remembered()
   if (wasSessionExpired()) {
-    recordDiagnostic('session_expired')
     warn('Your remembered Plex sign-in expired and was cleared. Sign in again when ready.')
   }
   if (pending !== undefined) {

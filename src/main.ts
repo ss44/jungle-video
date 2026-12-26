@@ -17,7 +17,6 @@ import {
   ChevronDown,
   UsersRound,
   Map as MapIcon,
-  LayoutGrid,
   SlidersHorizontal,
   Sparkles,
   Rotate3d,
@@ -29,16 +28,8 @@ import { loadCovers } from './art'
 import { setupAccount } from './account'
 import { StoreAudio } from './audio'
 import { demo, discoveryCollection, type Collection } from './collection'
-import {
-  buildPrivacySafeReport,
-  clearDiagnostics,
-  getDiagnostics,
-  onDiagnosticsChange,
-  recordFrameSample,
-  recordStartup,
-  setPerformanceDiagnostics,
-} from './diagnostics'
 import { loadDiscoverySnapshot } from './discovery'
+import { findGenreSpot, primaryCategory, randomGenreSpot } from './floor'
 import { parseInviteHash } from './invite'
 import { createStore } from './store'
 import { fillDirectory, setupLibrary } from './library'
@@ -47,7 +38,6 @@ import { el } from './dom'
 
 const icons = {
   Map: MapIcon,
-  LayoutGrid,
   SlidersHorizontal,
   Sparkles,
   Search,
@@ -96,7 +86,6 @@ type UiPrefs = {
   largeLabels: boolean
   highContrast: boolean
   reducedMotion: boolean
-  catalogMode: boolean
 }
 
 const prefsKey = 'aisle95:ui-prefs'
@@ -107,7 +96,6 @@ function loadUiPrefs(): UiPrefs {
     largeLabels: false,
     highContrast: false,
     reducedMotion: systemReduced,
-    catalogMode: false,
   }
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(prefsKey) || 'null')
@@ -121,7 +109,6 @@ function loadUiPrefs(): UiPrefs {
       largeLabels: Boolean(r.largeLabels),
       highContrast: Boolean(r.highContrast),
       reducedMotion: typeof r.reducedMotion === 'boolean' ? r.reducedMotion : systemReduced,
-      catalogMode: Boolean(r.catalogMode),
     }
   } catch {
     return defaults
@@ -150,7 +137,6 @@ function bindBackdropClose(dialog: HTMLDialogElement) {
 }
 
 async function start() {
-  const bootStart = performance.now()
   await Promise.all(
     ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
   )
@@ -178,10 +164,8 @@ async function start() {
     schedule()
   }
 
-  // Settings & accessibility UI wiring (works in both 3D and catalog-only modes).
+  // Settings & accessibility UI wiring.
   const settingsDialog = el<HTMLDialogElement>('#settings')
-  const viewModeBtn = el<HTMLButtonElement>('#viewMode')
-  const settingCatalogMode = el<HTMLInputElement>('#settingCatalogMode')
   const settingShoppers = el<HTMLInputElement>('#settingShoppers')
   const settingReducedMotion = el<HTMLInputElement>('#settingReducedMotion')
   const settingAmbient = el<HTMLInputElement>('#settingAmbient')
@@ -192,11 +176,6 @@ async function start() {
   const sensitivityValue = el('#sensitivityValue')
   const settingLargeLabels = el<HTMLInputElement>('#settingLargeLabels')
   const settingHighContrast = el<HTMLInputElement>('#settingHighContrast')
-  const settingPerf = el<HTMLInputElement>('#settingPerf')
-  const diagSummary = el('#diagSummary')
-  const diagReport = el('#diagReport')
-  const copyDiag = el<HTMLButtonElement>('#copyDiag')
-  const clearDiag = el<HTMLButtonElement>('#clearDiag')
   const people = el('#people')
   const clerkDialog = el<HTMLDialogElement>('#clerkDialog')
   const clerkQuote = el('#clerkQuote')
@@ -204,6 +183,7 @@ async function start() {
   const clerkAnother = el<HTMLButtonElement>('#clerkAnother')
   let showPeople = !prefs.reducedMotion
   let clerkPickId: number | undefined
+  let initialGenre: string | undefined
 
   bindBackdropClose(settingsDialog)
   bindBackdropClose(clerkDialog)
@@ -217,18 +197,11 @@ async function start() {
     document.body.classList.toggle('large-labels', prefs.largeLabels)
     document.body.classList.toggle('high-contrast', prefs.highContrast)
     document.body.classList.toggle('reduced-motion', prefs.reducedMotion)
-    el('#store').classList.toggle('catalog-mode', prefs.catalogMode)
-    settingCatalogMode.checked = prefs.catalogMode
-    settingCatalogMode.disabled = !context
     settingReducedMotion.checked = prefs.reducedMotion
     settingLargeLabels.checked = prefs.largeLabels
     settingHighContrast.checked = prefs.highContrast
     settingSensitivity.value = String(prefs.sensitivity)
     sensitivityValue.textContent = prefs.sensitivity.toFixed(1) + '×'
-    viewModeBtn.hidden = !context
-    viewModeBtn.setAttribute('aria-pressed', String(prefs.catalogMode))
-    viewModeBtn.title = prefs.catalogMode ? 'Return to 3D store' : 'Switch to non-3D catalog view'
-    viewModeBtn.setAttribute('aria-label', viewModeBtn.title)
   }
 
   function showShoppers(show: boolean) {
@@ -237,20 +210,6 @@ async function start() {
     people.setAttribute('aria-pressed', String(show))
     settingShoppers.checked = show
     redraw()
-  }
-
-  function setCatalogMode(enabled: boolean) {
-    if (!context) return
-    prefs.catalogMode = enabled
-    saveUiPrefs(prefs)
-    applyVisualPrefs()
-    if (enabled) {
-      if (!library.active()) library.browse(false)
-    } else {
-      const lib = el<HTMLDialogElement>('#library')
-      if (lib.open) lib.close()
-      redraw()
-    }
   }
 
   function openClerkPick(excludeId?: number) {
@@ -286,8 +245,6 @@ async function start() {
   clerkAnother.onclick = () => openClerkPick(clerkPickId)
   el('#askClerk').onclick = () => openClerkPick()
 
-  viewModeBtn.onclick = () => setCatalogMode(!prefs.catalogMode)
-  settingCatalogMode.onchange = () => setCatalogMode(settingCatalogMode.checked)
   settingShoppers.onchange = () => showShoppers(settingShoppers.checked)
   settingReducedMotion.onchange = () => {
     prefs.reducedMotion = settingReducedMotion.checked
@@ -316,38 +273,6 @@ async function start() {
     const pct = T.MathUtils.clamp(Number(settingVolume.value) || 0, 0, 100)
     volumeValue.textContent = pct + '%'
     audio.configure({ volume: pct / 100 })
-  }
-
-  function renderDiagnostics() {
-    const list = getDiagnostics()
-    if (!list.length) {
-      diagSummary.textContent = 'No connection or import issues recorded.'
-    } else {
-      const latest = list.at(-1)!
-      diagSummary.textContent = `${list.length} diagnostic event${list.length === 1 ? '' : 's'} · Latest: ${latest.code} — ${latest.hint}`
-    }
-  }
-  onDiagnosticsChange(renderDiagnostics)
-  renderDiagnostics()
-  settingPerf.onchange = () => {
-    setPerformanceDiagnostics(settingPerf.checked)
-    diagReport.hidden = true
-  }
-  copyDiag.onclick = async () => {
-    const reportText = JSON.stringify(buildPrivacySafeReport(Boolean(context)), null, 2)
-    diagReport.textContent = reportText
-    diagReport.hidden = false
-    try {
-      await navigator.clipboard?.writeText(reportText)
-      diagSummary.textContent = 'Copied privacy-safe diagnostic report to clipboard.'
-    } catch {
-      diagSummary.textContent = 'Privacy-safe diagnostic report generated below.'
-    }
-  }
-  clearDiag.onclick = () => {
-    clearDiagnostics()
-    diagReport.hidden = true
-    diagReport.textContent = ''
   }
 
   applyVisualPrefs()
@@ -392,9 +317,10 @@ async function start() {
           scale = 1
           resize()
           store = createStore(collection, redraw)
-          const first = next.order[0]
-          jump(first !== undefined ? next.floor.aisle(first) : next.floor.firstOccupied())
-          if (prefs.catalogMode) library.browse(false)
+          const spot = next.floor ? randomGenreSpot(next.floor) : undefined
+          initialGenre = spot?.genre
+          if (spot) faceShelf(spot.aisle, spot.shelf)
+          else jump(next.floor.firstOccupied())
         } else library.browse(false)
       },
       (changed) => {
@@ -403,6 +329,16 @@ async function start() {
         if (hover) highlight()
         if (travel.open) showMap(Number(destination.value))
         const floor = collection.floor
+        if (floor && initialGenre && !library.active()) {
+          const currentItems = floor.contents(aisle)
+          if (!currentItems.some((item) => primaryCategory(item) === initialGenre)) {
+            const moved = findGenreSpot(floor, initialGenre)
+            if (moved) {
+              faceShelf(moved.aisle, moved.shelf)
+              return
+            }
+          }
+        }
         if (floor && (aisle >= floor.count || !floor.contents(aisle).length)) jump(floor.firstOccupied())
         else {
           sync()
@@ -466,6 +402,7 @@ async function start() {
     el<HTMLButtonElement>('#aisleNext').disabled = !floor || floor.stepOccupied(aisle, 1) === undefined
   }
   function jump(index: number, id?: number) {
+    initialGenre = undefined
     const count = Math.max(1, collection.floor?.count ?? 1)
     aisle = T.MathUtils.clamp(index, 0, count - 1)
     reset()
@@ -483,6 +420,29 @@ async function start() {
     pitch = Math.atan2(target.y - camera.position.y, distance)
     highlight(tape, innerWidth / 2, innerHeight / 2)
     canvas.focus()
+  }
+  function faceShelf(index: number, shelf: number) {
+    const count = Math.max(1, collection.floor?.count ?? 1)
+    aisle = T.MathUtils.clamp(index, 0, count - 1)
+    reset()
+    if (!shelf || !store) return
+    const room = store.room(aisle)
+    const rack = room.racks[shelf]
+    if (!rack) return
+    yaw = rack.angle
+    pitch = -0.14
+    const distance = Math.min(
+      3.1,
+      Math.max(1.95, 1.45 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
+    )
+    camera.position.set(
+      room.x + rack.x + Math.sin(yaw) * distance,
+      1.55,
+      room.z + rack.z + Math.cos(yaw) * distance,
+    )
+    store.move(camera.position, 0, 0)
+    sync()
+    redraw()
   }
   el('#aislePrev').onclick = () => {
     const prev = collection.floor?.stepOccupied(aisle, -1)
@@ -536,7 +496,7 @@ async function start() {
       const code = document.createElement('b')
       code.textContent = rack.code
       const text = plan.demo ? rack.label : [rack.category, rack.detail].filter(Boolean).join(' · ')
-      button.setAttribute('aria-label', plan.demo ? rack.label : rack.label + ' · ' + text)
+      button.setAttribute('aria-label', text || rack.label)
       button.append(code, text)
       button.onclick = () => {
         travel.close()
@@ -570,8 +530,8 @@ async function start() {
   resize()
   window.addEventListener('resize', resize)
   el('.brand').onclick = () => {
-    if (prefs.catalogMode) library.browse(false)
-    else reset()
+    initialGenre = undefined
+    reset()
   }
   const keys = new Set<string>(),
     joy = new T.Vector2()
@@ -627,13 +587,12 @@ async function start() {
     }
   }
   canvas.onpointerdown = (e) => {
-    if (down || e.button !== 0 || prefs.catalogMode) return
+    if (down || e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     down = { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, moved: false }
     highlight()
   }
   canvas.onpointermove = (e) => {
-    if (prefs.catalogMode) return
     const x = e.clientX,
       y = e.clientY
     if (!down) {
@@ -645,7 +604,10 @@ async function start() {
       return
     }
     if (e.pointerId !== down.id) return
-    if (Math.hypot(x - down.x, y - down.y) > 5) down.moved = true
+    if (Math.hypot(x - down.x, y - down.y) > 5) {
+      down.moved = true
+      initialGenre = undefined
+    }
     if (!down.moved) return
     yaw += (x - down.px) * 0.0045 * prefs.sensitivity
     pitch += (y - down.py) * 0.0037 * prefs.sensitivity
@@ -661,10 +623,11 @@ async function start() {
     highlight()
   }
   canvas.onclick = (e) => {
-    if (!tapped || prefs.catalogMode) return
+    if (!tapped) return
     tapped = false
     const hit = pick(e.clientX, e.clientY)
     if (hit) {
+      initialGenre = undefined
       library.openTape(hit.userData.id)
       return
     }
@@ -706,8 +669,9 @@ async function start() {
       library.browse(false)
       return
     }
-    if (k === 'm' && !prefs.catalogMode) {
+    if (k === 'm') {
       e.preventDefault()
+      initialGenre = undefined
       showMap(aisle)
       return
     }
@@ -715,20 +679,22 @@ async function start() {
     const interactive =
       activeEl instanceof HTMLElement &&
       !!activeEl.closest('a, button, input, select, textarea, [role="button"]')
-    if (k === 'enter' && !e.repeat && !interactive && !prefs.catalogMode) {
+    if (k === 'enter' && !e.repeat && !interactive) {
       e.preventDefault()
       const hit = pick(innerWidth / 2, innerHeight / 2)
-      if (hit) library.openTape(hit.userData.id)
+      if (hit) {
+        initialGenre = undefined
+        library.openTape(hit.userData.id)
+      }
       return
     }
-    if (k === 'home' && !prefs.catalogMode) {
+    if (k === 'home') {
       e.preventDefault()
+      initialGenre = undefined
       reset()
     }
-    if (!prefs.catalogMode) {
-      keys.add(k)
-      schedule()
-    }
+    keys.add(k)
+    schedule()
   })
   window.addEventListener('keyup', (e) => {
     keys.delete(movementKey(e))
@@ -774,9 +740,12 @@ async function start() {
     }
     if (pressed(0)) {
       if (el<HTMLDialogElement>('#inspect').open) el('#flip').click()
-      else if (!library.active() && !prefs.catalogMode) {
+      else if (!library.active()) {
         const hit = pick(innerWidth / 2, innerHeight / 2)
-        if (hit) library.openTape(hit.userData.id)
+        if (hit) {
+          initialGenre = undefined
+          library.openTape(hit.userData.id)
+        }
       }
     }
     if (pressed(1)) {
@@ -784,9 +753,9 @@ async function start() {
       openDialog?.close()
     }
     if (pressed(2) && !library.active()) library.browse(false)
-    if (pressed(3) && !library.active() && !prefs.catalogMode) showMap(aisle)
-    if (pressed(4) && !library.active() && !prefs.catalogMode) el('#aislePrev').click()
-    if (pressed(5) && !library.active() && !prefs.catalogMode) el('#aisleNext').click()
+    if (pressed(3) && !library.active()) showMap(aisle)
+    if (pressed(4) && !library.active()) el('#aislePrev').click()
+    if (pressed(5) && !library.active()) el('#aisleNext').click()
 
     return { dx, dz, turn, tilt }
   }
@@ -799,7 +768,7 @@ async function start() {
     elapsed = 0
 
   function needsLoop() {
-    if (contextLost || document.hidden || prefs.catalogMode) return false
+    if (contextLost || document.hidden) return false
     if (dirty) return true
     if (library.active()) return false
     return showPeople || keys.size > 0 || joy.lengthSq() > 0 || gamepadsConnected > 0
@@ -835,7 +804,7 @@ async function start() {
 
   function frame(t: number) {
     rafId = 0
-    if (contextLost || prefs.catalogMode) return
+    if (contextLost) return
     const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
     last = t
     const gp = pollGamepad()
@@ -849,6 +818,7 @@ async function start() {
     const turn = axis('arrowleft', 'arrowright') + gp.turn,
       tilt = axis('arrowup', 'arrowdown') + gp.tilt
     if (dx || dz || turn || tilt) {
+      initialGenre = undefined
       highlight()
       dirty = true
       yaw += turn * 1.9 * prefs.sensitivity * dt
@@ -869,9 +839,7 @@ async function start() {
             0.55,
             1,
           )
-          const scaled = next !== scale
-          recordFrameSample(fps, scaled)
-          if (scaled) {
+          if (next !== scale) {
             scale = next
             resize()
           }
@@ -895,12 +863,10 @@ async function start() {
 
   reset()
   frame(performance.now())
-  recordStartup(performance.now() - bootStart)
   // Start network timeouts after WebGL has finished compiling the initial scene.
   setupPlex()
   loadPreLoginDiscovery()
   if (initialInvite) library.setInvite(initialInvite)
-  else if (prefs.catalogMode && !library.active()) library.browse(false)
   el('#loading').hidden = true
 }
 

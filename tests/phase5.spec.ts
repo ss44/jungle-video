@@ -25,7 +25,7 @@ test('teleport map navigates shuffled demo sections and distant Plex aisles', as
   await expect(page.locator('#hint')).toHaveText('Hard Stop')
 })
 
-test('clerk interaction, independent motion & sound settings, catalog-only mode, and larger labels work', async ({
+test('clerk interaction, independent motion & sound settings, and larger labels work without removed UI', async ({
   page,
 }) => {
   await openStore(page)
@@ -58,7 +58,7 @@ test('clerk interaction, independent motion & sound settings, catalog-only mode,
   await page.locator('#settingAmbient').uncheck()
   await expect(page.locator('#people')).toHaveAttribute('aria-pressed', 'true')
 
-  // Look sensitivity, larger labels, high contrast, and catalog-only mode toggle.
+  // Look sensitivity, larger labels, high contrast, and removed catalog-only / diagnostics controls.
   await page.locator('#settingSensitivity').fill('1.8')
   await page.locator('#settingSensitivity').dispatchEvent('input')
   await expect(page.locator('#sensitivityValue')).toHaveText('1.8×')
@@ -66,18 +66,13 @@ test('clerk interaction, independent motion & sound settings, catalog-only mode,
   await expect(page.locator('body')).toHaveClass(/large-labels/)
   await page.locator('#settingHighContrast').check()
   await expect(page.locator('body')).toHaveClass(/high-contrast/)
+  await expect(page.locator('#viewMode')).toHaveCount(0)
+  await expect(page.locator('#settingCatalogMode')).toHaveCount(0)
+  await expect(page.locator('#settingPerf')).toHaveCount(0)
+  await expect(page.locator('#copyDiag')).toHaveCount(0)
+  await expect(page.locator('#clearDiag')).toHaveCount(0)
+  await expect(page.locator('#diagSummary')).toHaveCount(0)
   await page.locator('#settings .close').click()
-
-  // Toggle non-3D catalog mode directly from header and verify browsing works without walking.
-  await page.locator('#viewMode').click()
-  await expect(page.locator('#store')).toHaveClass(/catalog-mode/)
-  await expect(page.locator('#library')).toBeVisible()
-  await page.locator('#results button').first().click()
-  await expect(page.locator('#inspect')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.locator('#library .close').click()
-  await page.locator('#viewMode').click()
-  await expect(page.locator('#store')).not.toHaveClass(/catalog-mode/)
 })
 
 test('handles long titles, translated metadata, right-to-left text, and safe shared shelf invites', async ({
@@ -174,14 +169,42 @@ test('Plex sections fetch popular wall posters from their category and teleport 
   // even though those tapes are shelved on Aisle 2.
   await expect.poll(() => posterUrls.some((u) => /%2F10(?:4[89]|5\d)%2Fthumb/.test(u))).toBe(true)
 
-  // Teleport to Aisle 2 (varied orthogonal floorplan) and verify every shelf destination works cleanly.
+  // Teleport to Aisle 2 (varied orthogonal floorplan) and verify every shelf destination works cleanly
+  // without "Shelf A/B/C" labels.
   await page.keyboard.press('m')
   await page.locator('#destination').selectOption('1')
   const shelfButtons = page.locator('#destinations button')
   const count = await shelfButtons.count()
   expect(count).toBeGreaterThanOrEqual(1)
+  await expect(page.locator('#destinations')).not.toContainText(/Shelf [A-C]/i)
   await shelfButtons.first().click()
   await expect(page.locator('#travel')).toBeHidden()
   await expect(page.locator('#aisles')).toContainText('Aisle 2 / 2')
   expect(errors).toEqual([])
+})
+
+test('initial Plex load drops into a random genre aisle across multi-genre libraries', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    // Deterministic high roll so randomGenreSpot picks a later genre (Sci-Fi, not Action).
+    Math.random = () => 0.92
+  })
+  await mock(page, undefined, true)
+  const genres = ['Action', 'Comedy', 'Horror', 'Sci-Fi']
+  const metadata = genres.flatMap((genre, gIdx) =>
+    Array.from({ length: 48 }, (_, i) => ({
+      ratingKey: String(gIdx * 100 + i + 1),
+      title: `${genre} Movie ${String(i + 1).padStart(2, '0')}`,
+      year: 1995,
+      Genre: [{ tag: genre }],
+    })),
+  )
+  await page.route('**/library/sections/1/all?*', (route) =>
+    route.fulfill({ json: { MediaContainer: { totalSize: metadata.length, Metadata: metadata } } }),
+  )
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden({ timeout: 15000 })
+  await expect(page.locator('#aisles')).toContainText('Aisle 4 / 4')
 })

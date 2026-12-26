@@ -8,13 +8,16 @@ import type { Collection } from './collection'
 import { matchPopularInLibrary } from './discovery'
 import {
   alphabetical,
+  caseStep,
   categories,
+  columns,
   depth,
   plankBaseY,
   primaryCategory,
   rowHeight,
   spacing,
 } from './floor'
+import { concessionHeaders, hasPairedBack, stockConcessionSlot } from './concessions'
 import {
   Layout,
   demoLayout,
@@ -43,6 +46,7 @@ let cachedSurfaces:
       shade: T.CanvasTexture
       oak: T.CanvasTexture
       ceiling: T.CanvasTexture
+      concessions: T.CanvasTexture[]
     }
   | undefined
 
@@ -52,6 +56,7 @@ function surfaces(server?: string) {
     shade: art.fade(),
     oak: art.wood(),
     ceiling: art.ceiling(),
+    concessions: concessionHeaders.map((label) => art.marquee(label, true, 0.5)),
   }
   return {
     ...cachedSurfaces,
@@ -212,7 +217,7 @@ function buildAisle(
   offset: { x: number; z: number },
 ) {
   const scene = new T.Group()
-  const { soft, shade, oak, neon, ceiling } = shared
+  const { soft, shade, oak, neon, ceiling, concessions } = shared
   const materials = new Map<Paint, T.MeshBasicMaterial>()
   const targets: T.Mesh[] = []
   const clerkTargets: T.Mesh[] = []
@@ -332,7 +337,7 @@ function buildAisle(
     targets.push(body)
     return body
   }
-  function shelf(g: T.Group, w: number, h: number, d: number) {
+  function shelf(g: T.Group, w: number, h: number, d: number, closedBack = false) {
     obstacle(g, w, d)
     blockers.push(box(g, 0, h / 2, 0, w - 0.04, h, 0.065, '#100f19'))
     blockers.push(box(g, 0, 0.141, 0, w, 0.28, d, blue))
@@ -342,13 +347,20 @@ function buildAisle(
       box(g, side * (w / 2 - 0.041), h / 2, d / 2, 0.087, h, 0.036, '#df9152')
       box(g, side * (w / 2 - 0.041), h / 2, d / 2 + 0.02, 0.057, h, 0.006, '#a75f34')
     }
+    if (closedBack) {
+      blockers.push(box(g, 0, h / 2, -(d / 2 - 0.03), w - 0.04, h, 0.06, '#142c64'))
+      box(g, 0, h - 0.04, -(d / 2 - 0.005), w - 0.04, 0.04, 0.02, gold)
+    }
   }
-  function plank(g: T.Group, y: number, w: number, d: number) {
-    blockers.push(box(g, 0, y - 0.038, 0, w, 0.076, d, oak))
+  function plankTrim(g: T.Group, y: number, w: number, d: number) {
     box(g, 0, y - 0.037, d / 2, w, 0.076, 0.04, '#783912')
     box(g, 0, y - 0.025, d / 2 + 0.022, w, 0.047, 0.009, oak)
     box(g, 0, y - 0.008, d / 2 + 0.027, w, 0.01, 0.004, '#e9a567')
     wash(g, 0, y - 0.155, d / 2 + 0.03, w - 0.13, 0.156, '#08020c', 0.54, shade)
+  }
+  function plank(g: T.Group, y: number, w: number, d: number) {
+    blockers.push(box(g, 0, y - 0.038, 0, w, 0.076, d, oak))
+    plankTrim(g, y, w, d)
   }
   function header(g: T.Group, label: string, w: number, h: number, y: number, d: number, large = false) {
     blockers.push(box(g, 0, y, 0, w, h, d, ink, plastic))
@@ -496,20 +508,71 @@ function buildAisle(
       }
     }
     const slots = items.map((item) => ({ item, ...floor.locate(item.id) }))
-    plan.racks.forEach(({ x, z, angle, label, category, detail }, side) => {
-      const cases = slots.filter((slot) => slot.shelf === side)
-      if (!cases.length) return
+    const stockedRacks = plan.racks
+      .map((rackSpec, side) => ({ rackSpec, side, cases: slots.filter((slot) => slot.shelf === side) }))
+      .filter((entry) => entry.cases.length > 0)
+    const activePoses = stockedRacks.map((entry) => entry.rackSpec)
+    for (const { rackSpec, side, cases } of stockedRacks) {
+      const { x, z, angle, category, detail } = rackSpec
       const rack = group(x, 0, z, angle)
       const rows = side ? floor.sideRows : 2
       const height = 1.84 + (rows - 2) * rowHeight
-      shelf(rack, 3.16, height, 0.74)
+      const closedBack = hasPairedBack(rackSpec, activePoses, 0.74)
+      shelf(rack, 3.16, height, 0.74, closedBack)
       for (let row = 0; row < rows; row++) plank(rack, plankBaseY + row * rowHeight, 3.08, 0.76)
-      for (const slot of cases) tape(rack, slot.item.id, slot.x, slot.y, 0.325)
-      const sign = [index + 1, label, category, detail].filter(Boolean).join(' · ')
+      const occupied = new Set<string>()
+      for (const slot of cases) {
+        const col = Math.round(slot.x / caseStep + 2.5)
+        occupied.add(slot.row + ':' + col)
+        tape(rack, slot.item.id, slot.x, slot.y, 0.325)
+      }
+      // Fill any remaining open front shelf slots with candy, popcorn, and retro toys.
+      for (let row = 0; row < rows; row++) {
+        const py = plankBaseY + (rows - row - 1) * rowHeight
+        for (let col = 0; col < columns; col++) {
+          if (occupied.has(row + ':' + col)) continue
+          stockConcessionSlot(
+            box,
+            rack,
+            (col - 2.5) * caseStep,
+            py,
+            0.325,
+            1,
+            index * 29 + side * 11 + row * 7 + col * 3,
+            detailed,
+          )
+        }
+      }
+      const sign = [category, detail].filter(Boolean).join(' · ') || 'Aisle ' + (index + 1)
       if (detailed) header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, 0.83, true)
-      else box(rack, 0, height + 0.143, 0, 3.24, 0.35, 0.83, blue)
+      else box(rack, 0, height + 0.143, 0, 3.24, 0.35, 0.83, ink)
       box(rack, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)
-    })
+      if (!closedBack) {
+        // Stock the exposed back of the shelving unit with concessions and a marquee sign.
+        const back = new T.Group()
+        back.rotation.y = pi
+        rack.add(back)
+        for (let row = 0; row < rows; row++) {
+          const py = plankBaseY + row * rowHeight
+          plankTrim(back, py, 3.08, 0.76)
+          for (let col = 0; col < columns; col++) {
+            stockConcessionSlot(
+              box,
+              back,
+              (col - 2.5) * caseStep,
+              py,
+              0.325,
+              1,
+              index * 31 + side * 13 + row * 5 + col * 3 + 1,
+              detailed,
+            )
+          }
+        }
+        const signTex = concessions[(index + side) % concessions.length]!
+        plane(back, 0, height + 0.143, 0.83 / 2 + 0.002, 3.24 - 0.032, 0.35 - 0.022, signTex)
+        box(back, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)
+      }
+    }
   } else {
     const half = 7.2,
       top = 4.12
@@ -633,10 +696,19 @@ function buildAisle(
       0.327,
       art.marquee(collection.discovery ? 'TRENDING PICKS' : 'STAFF PICKS', true),
     )
-    function section(x: number, z: number, a: number, label: string, ids: number[]) {
+    const demoSectionRacks = plan.racks.slice(1)
+    function section(
+      x: number,
+      z: number,
+      a: number,
+      label: string,
+      ids: number[],
+      closedBack: boolean,
+      secIdx: number,
+    ) {
       const pool = ids.length ? ids : spinePool
       const g = group(x, 0, z, a)
-      shelf(g, 4.34, 2.15, 0.91)
+      shelf(g, 4.34, 2.15, 0.91, closedBack)
       for (let j = 0; j < 3; j++) {
         const y = 0.29 + 0.612 * j
         plank(g, y, 4.23, 0.925)
@@ -651,10 +723,43 @@ function buildAisle(
         }
       }
       header(g, label, 4.43, 0.36, 2.279, 0.98)
+      if (!closedBack) {
+        const back = new T.Group()
+        back.rotation.y = pi
+        g.add(back)
+        for (let j = 0; j < 3; j++) {
+          const y = 0.29 + 0.612 * j
+          plankTrim(back, y, 4.23, 0.925)
+          for (let col = 0; col < 8; col++) {
+            stockConcessionSlot(
+              box,
+              back,
+              (col - 3.5) * 0.5,
+              y,
+              0.42,
+              0.82,
+              secIdx * 17 + j * 7 + col * 3,
+              detailed,
+            )
+          }
+        }
+        const signTex = concessions[secIdx % concessions.length]!
+        plane(back, 0, 2.279, 0.98 / 2 + 0.002, 4.43 - 0.032, 0.36 - 0.022, signTex)
+      }
     }
-    plan.racks.slice(1).forEach(({ x, z, angle, label }, idx) => {
+    demoSectionRacks.forEach((rackSpec, idx) => {
       const sec = sections[idx]
-      if (sec) section(x, z, angle, label.toUpperCase(), sec.ids)
+      if (!sec) return
+      const closedBack = hasPairedBack(rackSpec, demoSectionRacks, 0.91)
+      section(
+        rackSpec.x,
+        rackSpec.z,
+        rackSpec.angle,
+        rackSpec.label.toUpperCase(),
+        sec.ids,
+        closedBack,
+        idx,
+      )
     })
     const desk = group(0, 0, 6.26, pi)
     obstacle(desk, 5, 1.3)
@@ -715,7 +820,14 @@ export function createStore(collection: Collection, redraw: () => void) {
     room(index)
     return floorPlan(layout, index, floor, sections, collection.label, demoStyle)
   }
-  const retained = new WeakSet<T.Texture>(Object.values(shared))
+  const retained = new WeakSet<T.Texture>([
+    shared.soft,
+    shared.shade,
+    shared.oak,
+    shared.ceiling,
+    shared.neon,
+    ...shared.concessions,
+  ])
   const parts = new Map<
     number,
     {

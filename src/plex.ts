@@ -1,6 +1,5 @@
 import ipaddr from 'ipaddr.js'
 import type { Movie } from './catalog'
-import { recordDiagnostic } from './diagnostics'
 import { normalizeGuid } from './discovery'
 
 const product = 'Aisle 95'
@@ -140,7 +139,6 @@ export async function request(
       throw new PlexError('Plex is busy. Wait a minute and try again.', response.status)
     if (response.status === 404 && url.startsWith(pins))
       throw new PlexError('This sign-in expired. Please start again.', response.status)
-    if (response.status >= 500) recordDiagnostic('server_outage', response.status)
     throw new PlexError(
       'Plex returned an error (' + response.status + '). Please try again.',
       response.status,
@@ -465,12 +463,8 @@ async function verifyIdentity(server: Server, origin: string, local: boolean, si
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ origin, machine: server.clientIdentifier }),
     })
-    if (result.status === 409) {
-      recordDiagnostic('stale_route', 409)
-      throw new PlexError(mismatch)
-    }
+    if (result.status === 409) throw new PlexError(mismatch)
     if (result.status !== 204) throw err
-    recordDiagnostic('identity_proxy_used', 204)
     return
   }
   const trimmed = text.trimStart()
@@ -494,10 +488,7 @@ async function verifyIdentity(server: Server, origin: string, local: boolean, si
     if (!container || typeof container !== 'object') throw new Error('Unexpected identity response')
     machine = (container as { machineIdentifier?: string }).machineIdentifier
   }
-  if (machine !== server.clientIdentifier) {
-    recordDiagnostic('stale_route', 409)
-    throw new PlexError(mismatch)
-  }
+  if (machine !== server.clientIdentifier) throw new PlexError(mismatch)
 }
 
 export async function fetchSections(
@@ -541,27 +532,17 @@ async function tryConnection(
 export async function connect(server: Server, signal: AbortSignal, local = false): Promise<Connection> {
   const routes = serverRoutes(server)
   let failure: PlexError | undefined
-  const groups = local
-    ? [{ kind: 'local' as const, choices: routes.local }]
-    : [
-        { kind: 'remote' as const, choices: routes.remote },
-        { kind: 'relay' as const, choices: routes.relay },
-      ]
-  for (const { kind, choices } of groups) {
+  const groups = local ? [routes.local] : [routes.remote, routes.relay]
+  for (const choices of groups) {
     signal.throwIfAborted()
     if (!choices.length) continue
     const cancel = new AbortController()
     const attempt = AbortSignal.any([signal, cancel.signal])
     try {
-      const conn = await Promise.any(
-        choices.map((origin) => tryConnection(server, origin, local, attempt)),
-      )
-      if (kind === 'relay') recordDiagnostic('relay_fallback')
-      return conn
+      return await Promise.any(choices.map((origin) => tryConnection(server, origin, local, attempt)))
     } catch (err) {
       signal.throwIfAborted()
       if (!(err instanceof AggregateError)) throw err
-      if (kind === 'remote') recordDiagnostic('remote_failed')
       failure ??= err.errors.find((e) => e instanceof PlexError)
     } finally {
       cancel.abort()
@@ -569,13 +550,11 @@ export async function connect(server: Server, signal: AbortSignal, local = false
   }
   if (failure) throw failure
   if (local && (await localAccessDenied())) {
-    recordDiagnostic('local_permission_denied')
     throw new PlexError(
       'Couldn’t connect locally. Allow local network access in site settings, then try again. If this browser blocks access, use the localhost build on your server’s network.',
     )
   }
   if (local) {
-    recordDiagnostic('local_failed')
     throw new PlexError(
       'Couldn’t reach this server locally. Check that it’s online, you’re on the same network and your browser allows local access.',
     )
@@ -769,5 +748,4 @@ export async function getPoster(connection: Connection, thumb: string, signal: A
       signal.throwIfAborted()
     }
   }
-  recordDiagnostic('artwork_fallback')
 }

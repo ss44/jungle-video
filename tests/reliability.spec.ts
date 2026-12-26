@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { devices, host, mock } from './plex-mock'
 
-test('reliability: handles server outage, changing permissions, inaccessible artwork, and keeps diagnostics private', async ({
+test('reliability: handles server outage, changing permissions, and inaccessible artwork cleanly', async ({
   page,
 }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
 
-  // Use relay fallback + private server name & title to verify zero private data leaks in diagnostics.
   const privateServerName = 'SecretHomeNAS-192-168-1-77'
   const privateTitle = 'Confidential Family Home Video 1995'
 
@@ -78,38 +77,12 @@ test('reliability: handles server outage, changing permissions, inaccessible art
   await expect(page.locator('#notice')).toContainText('Box sets', { timeout: 15000 })
   await page.locator('#library .close').click()
 
-  // Open Settings -> Diagnostics & Privacy, opt into performance telemetry, and inspect report.
+  // Settings should not expose privacy/diagnostics collection UI.
   await page.locator('#openSettings').click()
-  await expect(page.locator('#settingPerf')).not.toBeChecked()
-  await page.locator('#copyDiag').click()
-  const reportBeforeOptIn = JSON.parse((await page.locator('#diagReport').textContent()) || '{}')
-  expect(reportBeforeOptIn.performance).toBe('disabled (opt-in)')
-
-  // Enable opt-in local performance diagnostics and regenerate report.
-  await page.locator('#settingPerf').check()
-  await page.locator('#copyDiag').click()
-  const reportText = (await page.locator('#diagReport').textContent()) || ''
-  const report = JSON.parse(reportText)
-  expect(report.performance).toMatchObject({ frameSamples: expect.any(Number) })
-
-  const codes = report.events.map((e: { code: string }) => e.code)
-  expect(codes).toContain('remote_failed')
-  expect(codes).toContain('relay_fallback')
-  expect(codes).toContain('artwork_fallback')
-  expect(codes).toContain('partial_import')
-
-  // Guarantee zero private data appears anywhere in the exported report.
-  expect(reportText).not.toContain(privateServerName)
-  expect(reportText).not.toContain(privateTitle)
-  expect(reportText).not.toContain('secret-machine-id-999')
-  expect(reportText).not.toContain('secret-server-token-xyz')
-  expect(reportText).not.toContain('test-account')
-  expect(reportText).not.toContain('offline-direct.example')
-  expect(reportText).not.toContain('remote.example')
-
-  // Clear diagnostics cleanly.
-  await page.locator('#clearDiag').click()
-  await expect(page.locator('#diagSummary')).toContainText('No connection or import issues recorded')
+  await expect(page.locator('#settings')).toBeVisible()
+  await expect(page.locator('#settingPerf')).toHaveCount(0)
+  await expect(page.locator('#copyDiag')).toHaveCount(0)
+  await expect(page.locator('#clearDiag')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -135,7 +108,4 @@ test('reliability: revoked remembered session clears storage and recovers cleanl
   expect(
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aisle95:plex:'))),
   ).toEqual([])
-  await page.locator('#account .close').click()
-  await page.locator('#openSettings').click()
-  await expect(page.locator('#diagSummary')).toContainText('auth_revoked')
 })

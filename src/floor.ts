@@ -8,7 +8,6 @@ export const caseStep = 0.492
 export const rowHeight = 0.751
 export const baseRowY = 0.317
 export const plankBaseY = 0.314
-export const shelfNames = ['Shelf A', 'Shelf B', 'Shelf C'] as const
 export const fixtures = [
   { x: 0, z: -0.38, angle: 0 },
   { x: -3.85, z: -2.25, angle: Math.PI / 2 },
@@ -241,4 +240,47 @@ export class Floor {
     }
     return removed
   }
+}
+
+export type GenreSpot = { genre: string; aisle: number; shelf: number }
+
+export function randomGenreSpot(floor: Floor, random = Math.random): GenreSpot | undefined {
+  const byGenre = new Map<string, { aisle: number; shelf: number }[]>()
+  const seenSpot = new Set<string>()
+  for (const id of floor.order) {
+    const item = floor.items[id]
+    if (!item) continue
+    const cat = primaryCategory(item)
+    const { aisle, shelf } = floor.locate(id)
+    const key = cat + ':' + aisle + ':' + shelf
+    if (seenSpot.has(key)) continue
+    seenSpot.add(key)
+    let spots = byGenre.get(cat)
+    if (!spots) {
+      spots = []
+      byGenre.set(cat, spots)
+    }
+    spots.push({ aisle, shelf })
+  }
+  const genreNames = [...byGenre.keys()]
+  if (!genreNames.length) return undefined
+  if (genreNames.length === 1) {
+    const only = genreNames[0]!
+    const first = byGenre.get(only)![0]!
+    return { genre: only, aisle: first.aisle, shelf: first.shelf }
+  }
+  const chosenGenre = genreNames[Math.floor(random() * genreNames.length)]!
+  const spots = byGenre.get(chosenGenre)!
+  const spot = spots[Math.floor(random() * spots.length)]!
+  return { genre: chosenGenre, aisle: spot.aisle, shelf: spot.shelf }
+}
+
+export function findGenreSpot(floor: Floor, targetGenre: string): GenreSpot | undefined {
+  for (const id of floor.order) {
+    const item = floor.items[id]
+    if (!item || primaryCategory(item) !== targetGenre) continue
+    const { aisle, shelf } = floor.locate(id)
+    return { genre: targetGenre, aisle, shelf }
+  }
+  return undefined
 }
