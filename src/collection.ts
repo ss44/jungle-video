@@ -1,0 +1,148 @@
+import { paint, colors, type loadCovers } from './art'
+import { catalog, featured, type Movie } from './catalog'
+import { getPoster, type Connection, type PlexMovie, type Section } from './plex'
+
+export const capacity = 48
+type Tape = Awaited<ReturnType<typeof loadCovers>>[number]
+export type Entry = Movie & Partial<PlexMovie>
+export type Collection = {
+  items: Entry[]
+  order: number[]
+  server?: string
+  label: string
+  tape: (id: number) => Tape
+  saved: Set<string>
+  dispose: () => void
+  posters: (ids: number[], draw: (id: number, tape: Tape) => void, signal: AbortSignal) => void
+}
+
+export function demo(art: Tape[]): Collection {
+  const saved = new Set<string>()
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem('aisle95:list') || '[]')
+    if (Array.isArray(ids)) for (const id of ids) if (catalog[id]) saved.add(String(id))
+  } catch {}
+  return {
+    items: catalog,
+    order: featured,
+    label: 'New Releases',
+    tape: (id) => art[id],
+    saved,
+    dispose() {},
+    posters() {},
+  }
+}
+
+function caseArt(item: Movie) {
+  const accent = colors[item.id % colors.length]
+  const cover = paint(320, 480, (c) => {
+    const bg = c.createLinearGradient(0, 0, 170, 480)
+    bg.addColorStop(0, '#182753')
+    bg.addColorStop(1, '#081025')
+    c.fillStyle = bg
+    c.fillRect(0, 0, 320, 480)
+    c.fillStyle = accent
+    for (let i = 0; i < 3; i++) c.fillRect(18, 40 + i * 12, 284, 7)
+    c.font = '36px Anton'
+    c.textAlign = 'center'
+    const words = item.title.split(' ')
+    const lines: string[] = []
+    for (const word of words) {
+      const last = lines.length - 1
+      if (last >= 0 && c.measureText(lines[last] + ' ' + word).width < 275) lines[last] += ' ' + word
+      else lines.push(word)
+    }
+    lines
+      .slice(0, 5)
+      .forEach((line, i) =>
+        c.fillText(line, 160, 245 + (i - (Math.min(5, lines.length) - 1) / 2) * 44, 285),
+      )
+    c.font = '600 21px Barlow'
+    c.fillStyle = '#fff'
+    c.fillText('VHS    /    ' + (item.year || 'AISLE 95'), 160, 440)
+  })
+  const spine = paint(80, 400, (c) => {
+    c.fillStyle = '#10182d'
+    c.fillRect(0, 0, 80, 400)
+    c.fillStyle = accent
+    c.fillRect(2, 9, 76, 6)
+    c.fillRect(2, 380, 76, 6)
+    c.translate(40, 200)
+    c.rotate(Math.PI / 2)
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = '36px Anton'
+    c.fillText(item.title.toUpperCase(), 0, 0, 340)
+  })
+  return { cover, spine }
+}
+
+export function plexCollection(
+  connection: Connection,
+  section: Section,
+  items: PlexMovie[],
+  saved: Set<string>,
+): Collection {
+  const art = new Map<number, Tape>()
+  const loaded = new Set<number>()
+  const users = new Map<number, number>()
+  function tape(id: number) {
+    if (!art.has(id)) art.set(id, caseArt(items[id]))
+    return art.get(id)!
+  }
+  function release(id: number) {
+    const old = art.get(id)
+    old?.cover.dispose()
+    old?.spine.dispose()
+    art.delete(id)
+    loaded.delete(id)
+  }
+  return {
+    items,
+    saved,
+    order: items.map((m) => m.id),
+    server: connection.server.name,
+    label: section.title,
+    tape,
+    dispose() {
+      art.forEach((_, id) => release(id))
+    },
+    posters(ids, draw, signal) {
+      // Keep shelf and search page textures, evict unused pages on navigation.
+      for (const id of ids) users.set(id, (users.get(id) ?? 0) + 1)
+      const queue = ids.filter((id) => !loaded.has(id) && items[id].thumb)
+      async function worker() {
+        while (queue.length && !signal.aborted) {
+          const id = queue.shift()!
+          const image = await getPoster(connection, items[id].thumb!, signal).catch(() => undefined)
+          if (image) {
+            if (!signal.aborted) {
+              const current = tape(id)
+              const canvas = current.cover.image
+              canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+              current.cover.needsUpdate = true
+              loaded.add(id)
+              draw(id, current)
+            }
+            image.close()
+          }
+        }
+      }
+      for (let i = 0; i < Math.min(4, ids.length); i++) void worker()
+      signal.addEventListener(
+        'abort',
+        () => {
+          for (const id of ids) {
+            const count = users.get(id)! - 1
+            if (count > 0) users.set(id, count)
+            else {
+              users.delete(id)
+              release(id)
+            }
+          }
+        },
+        { once: true },
+      )
+    },
+  }
+}

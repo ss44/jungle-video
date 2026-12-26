@@ -14,7 +14,7 @@ const cube = new T.BoxGeometry()
 const flat = new T.PlaneGeometry()
 const plastic = new RoundedBoxGeometry(1, 1, 1, 1, 0.028)
 const up = new T.Vector3(0, 1, 0)
-export function createStore(covers: Covers) {
+export function createStore(covers: Covers, server?: string, label?: string) {
   const scene = new T.Scene()
   scene.background = new T.Color('#28366b')
   scene.fog = new T.FogExp2('#283052', 0.042)
@@ -112,7 +112,7 @@ export function createStore(covers: Covers) {
       wash(room, x, 0.002, z, 5.6, 6.2, '#ffeada', 0.095, soft, true).rotation.x = -pi / 2
     }
   }
-  const neon = art.neon()
+  const neon = art.neon(server)
   for (let i = 0; i < 4; i++) {
     const a = (i * pi) / 2
     const wall = group(-Math.sin(a) * half, 0, -Math.cos(a) * half, a)
@@ -126,7 +126,7 @@ export function createStore(covers: Covers) {
       if (i === 2 && Math.abs(j) < 3) continue
       const x = j * 1.5
       box(wall, x, 1.48, 0.09, 1.28, 1.88, 0.1, ink)
-      plane(wall, x, 1.48, 0.141, 1.19, 1.785, covers[(j + 4 + i * 5) % 12].cover)
+      plane(wall, x, 1.48, 0.141, 1.19, 1.785, covers[(j + 4 + i * 5) % covers.length].cover)
       wash(wall, x, 1.46, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
     }
   }
@@ -198,11 +198,11 @@ export function createStore(covers: Covers) {
   for (let row = 0; row < 2; row++) {
     const y = 1.065 - 0.751 * row
     plank(rack, y, 3.08, 0.76)
-    featured
+    ;(server ? covers.map((_, i) => i) : featured)
       .slice(row * 6, row * 6 + 6)
       .forEach((id, i) => tape(rack, id, (i - 2.5) * 0.492, y + 0.003, 0.325))
   }
-  header(rack, 'NEW RELEASES', 3.24, 0.35, 1.983, 0.83, true)
+  header(rack, label?.toUpperCase() || 'NEW RELEASES', 3.24, 0.35, 1.983, 0.83, true)
   for (const y of [0.315, 1.065]) {
     wash(rack, 0, y + 0.056, 0.329, 3.01, 0.11, '#06030c', 0.46, shade).rotation.z = pi
     wash(rack, 0, y + 0.634, 0.33, 3.01, 0.15, '#000112', 0.53, shade)
@@ -214,10 +214,24 @@ export function createStore(covers: Covers) {
   for (const y of [0.314, 1.065]) {
     plank(reverse, y, 3.08, 0.76)
     for (let i = 0; i < 23; i++)
-      tape(reverse, (i + (y < 1 ? 3 : 0)) % 12, (i - 11) * 0.128, y, 0.358, true, 0.9)
+      tape(
+        reverse,
+        server ? (i + 12 + (y < 1 ? 23 : 0)) % covers.length : (i + (y < 1 ? 3 : 0)) % 12,
+        (i - 11) * 0.128,
+        y,
+        0.358,
+        true,
+        0.9,
+      )
   }
   plane(reverse, 0, 1.983, 0.418, 3.2, 0.327, art.marquee('STAFF PICKS', true))
+  let shelfIndex = 0
   function section(x: number, z: number, a: number, label: string, ids: number[], hangingSign = false) {
+    if (server) {
+      const n = shelfIndex++
+      label = 'ROW ' + (n + 1)
+      ids = Array.from({ length: 6 }, (_, i) => (12 + n * 6 + i) % covers.length)
+    }
     const g = group(x, 0, z, a)
     shelf(g, 4.34, 2.15, 0.91)
     for (let j = 0; j < 3; j++) {
@@ -349,5 +363,16 @@ export function createStore(covers: Covers) {
       position.z = z + v.z
     }
   }
-  return { scene, pick, highlightTape, move }
+  function dispose() {
+    const retained = new Set<T.Texture>(covers.flatMap((pair) => [pair.cover, pair.spine]))
+    scene.traverse((obj) => {
+      if (!(obj instanceof T.Mesh)) return
+      if (obj.geometry !== cube && obj.geometry !== plastic && obj.geometry !== flat)
+        obj.geometry.dispose()
+      if (obj.material.map && !retained.has(obj.material.map)) obj.material.map.dispose()
+      obj.material.dispose()
+    })
+    scene.clear()
+  }
+  return { scene, pick, highlightTape, move, dispose }
 }

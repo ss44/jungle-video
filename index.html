@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1229" />
+    <meta name="referrer" content="no-referrer" />
     <title>Aisle 95 · Video Store</title>
     <link rel="icon" href="/src/assets/mark.svg?inline" />
   </head>
@@ -27,8 +28,16 @@
           <button id="screen" aria-label="Enter fullscreen" title="Enter fullscreen">
             <i data-lucide="maximize"></i>
           </button>
+          <button id="plex" title="Sign in with Plex">
+            <span>Sign in with Plex</span><i data-lucide="chevron-right"></i>
+          </button>
         </nav>
       </header>
+      <div id="aisles" class="pages" hidden>
+        <button id="aislePrev" aria-label="Previous aisle"><i data-lucide="chevron-left"></i></button>
+        <span></span
+        ><button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
+      </div>
       <div id="hint" hidden></div>
       <div id="controls">
         <span
@@ -47,6 +56,16 @@
         <p>Opening the store…</p>
       </div>
     </main>
+    <dialog id="account" aria-labelledby="accountTitle">
+      <div class="top">
+        <h1 id="accountTitle">Sign in with Plex</h1>
+        <button class="close" aria-label="Close Plex"><i data-lucide="x"></i></button>
+      </div>
+      <p id="accountStatus" role="status"></p>
+      <a id="authorize" target="_blank" rel="noopener noreferrer" hidden>Continue to Plex ↗</a>
+      <div id="options"></div>
+      <button id="signOut" hidden>Sign out of Aisle 95</button>
+    </dialog>
     <dialog id="library">
       <div class="top">
         <h1>Search tapes</h1>
@@ -60,6 +79,12 @@
           placeholder="Search by title or genre"
           aria-label="Search by title or genre"
       /></label>
+      <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
+      <div id="gridPages" class="pages" hidden>
+        <button id="gridPrev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
+        <span></span
+        ><button id="gridNext" aria-label="Next page"><i data-lucide="chevron-right"></i></button>
+      </div>
       <div id="results"></div>
     </dialog>
     <dialog id="inspect" aria-label="Tape details">
@@ -86,6 +111,7 @@
           <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
           ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
         </div>
+        <a id="watch" target="_blank" rel="noopener noreferrer" hidden>Open in Plex ↗</a>
         <button id="return">Put back</button>
       </div>
     </dialog>

@@ -19,7 +19,8 @@ import {
 } from 'lucide'
 import * as T from 'three'
 import { loadCovers } from './art'
-import { catalog } from './catalog'
+import { setupAccount } from './account'
+import { demo, capacity } from './collection'
 import { createStore } from './store'
 import { el, setupLibrary } from './library'
 
@@ -55,7 +56,21 @@ async function start() {
     ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
   )
   const covers = await loadCovers()
-  const library = setupLibrary(covers)
+  let collection = demo(covers)
+  const library = setupLibrary(collection)
+  let store: ReturnType<typeof createStore>
+  let posters = new AbortController()
+  let page = 0
+  setupAccount((next) => {
+    posters.abort()
+    store?.dispose()
+    collection.dispose()
+    collection = next
+    library.setCollection(next)
+    posters = new AbortController()
+    if (context) stock(0)
+    else library.browse(false)
+  })
   const context = canvas.getContext('webgl2', {
     antialias: true,
     alpha: false,
@@ -69,7 +84,7 @@ async function start() {
     return
   }
   const renderer = new T.WebGLRenderer({ canvas, context })
-  const store = createStore(covers)
+  store = createStore(covers)
   const camera = new T.PerspectiveCamera(55, 1, 0.035, 40)
   camera.rotation.order = 'YXZ'
   let yaw = 0,
@@ -85,6 +100,37 @@ async function start() {
     renderer.setSize(innerWidth, innerHeight, false)
     dirty = true
   }
+  function stock(index: number) {
+    page = index
+    const offset = page * capacity
+    const items = collection.items.slice(offset, offset + capacity)
+    store = createStore(
+      items.map((m) => collection.tape(m.id)),
+      collection.server,
+      collection.label,
+    )
+    collection.posters(
+      items.map((m) => m.id),
+      () => {
+        dirty = true
+      },
+      posters.signal,
+    )
+    const pages = Math.ceil(collection.items.length / capacity)
+    el('#aisles').hidden = pages <= 1
+    el('#aisles span').textContent = 'Aisle ' + (page + 1) + ' / ' + pages
+    el<HTMLButtonElement>('#aislePrev').disabled = !page
+    el<HTMLButtonElement>('#aisleNext').disabled = page === pages - 1
+    reset()
+  }
+  function changePage(step: number) {
+    store.dispose()
+    posters.abort()
+    posters = new AbortController()
+    stock(page + step)
+  }
+  el('#aislePrev').onclick = () => changePage(-1)
+  el('#aisleNext').onclick = () => changePage(1)
   function reset() {
     camera.position.set(
       0,
@@ -123,7 +169,7 @@ async function start() {
     hint.hidden = !tape
     canvas.style.cursor = tape ? 'pointer' : down ? 'grabbing' : 'grab'
     if (tape) {
-      hint.textContent = catalog[tape.userData.id].title
+      hint.textContent = collection.items[page * capacity + tape.userData.id].title
       hint.style.left = Math.min(x + 16, innerWidth - hint.offsetWidth - 8) + 'px'
       hint.style.top = Math.min(y + 16, innerHeight - hint.offsetHeight - 8) + 'px'
     }
@@ -163,7 +209,7 @@ async function start() {
     if (!tapped) return
     tapped = false
     const hit = pick(e.clientX, e.clientY)
-    if (hit) library.openTape(hit.userData.id)
+    if (hit) library.openTape(page * capacity + hit.userData.id)
   }
   canvas.onpointercancel = () => {
     down = undefined
@@ -200,7 +246,7 @@ async function start() {
     }
     if (k === 'enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) {
       const hit = pick(innerWidth / 2, innerHeight / 2)
-      if (hit) library.openTape(hit.userData.id)
+      if (hit) library.openTape(page * capacity + hit.userData.id)
       return
     }
     if (k === 'home') reset()

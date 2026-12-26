@@ -1,27 +1,21 @@
-import { catalog, featured } from './catalog'
-import type { loadCovers } from './art'
-
+import { capacity, type Collection } from './collection'
 export const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
-export function setupLibrary(art: Awaited<ReturnType<typeof loadCovers>>) {
+
+export function setupLibrary(initial: Collection) {
+  let collection = initial
   const inspect = el<HTMLDialogElement>('#inspect'),
     library = el<HTMLDialogElement>('#library')
   const input = el<HTMLInputElement>('#field input')
-  const saved = new Set<number>()
-  try {
-    const ids: unknown = JSON.parse(localStorage.getItem('aisle95:list') || '[]')
-    if (Array.isArray(ids)) for (const id of ids) if (catalog[id]) saved.add(id)
-  } catch {}
-  const imgs = art.map((a) => ({
-    front: a.cover.image.toDataURL('image/jpeg', 0.93),
-    edge: a.spine.image.toDataURL('image/jpeg', 0.92),
-  }))
   let current = 0,
     onlySaved = false,
-    order = featured
+    order = collection.order,
+    page = 0
+  let grid: AbortController | undefined, detail: AbortController | undefined
+  const key = (id: number) => collection.items[id].key ?? String(id)
   function updateSaved() {
-    const active = saved.has(current)
-    el('#count').textContent = saved.size ? String(saved.size) : ''
+    const active = collection.saved.has(key(current))
+    el('#count').textContent = collection.saved.size ? String(collection.saved.size) : ''
     el('#save span').textContent = active ? 'In my list' : 'Add to list'
     el('#save').classList.toggle('saved', active)
     el('#save').setAttribute('aria-pressed', String(active))
@@ -31,43 +25,71 @@ export function setupLibrary(art: Awaited<ReturnType<typeof loadCovers>>) {
     el('#flip span').textContent = back ? 'Show front' : 'Flip case'
     el('.front').setAttribute('aria-hidden', String(back))
     el('.back').setAttribute('aria-hidden', String(!back))
+    el('.synopsis').scrollTop = 0
   }
   function openTape(id: number) {
+    detail?.abort()
+    detail = new AbortController()
     current = id
-    const m = catalog[id]
-    el('.front').style.backgroundImage = 'url(' + imgs[id].front + ')'
-    el('.edge').style.backgroundImage = 'url(' + imgs[id].edge + ')'
+    const m = collection.items[id]
+    const draw = () => {
+      const { cover, spine } = collection.tape(id)
+      el('.front').style.backgroundImage = 'url(' + cover.image.toDataURL('image/jpeg', 0.93) + ')'
+      el('.edge').style.backgroundImage = 'url(' + spine.image.toDataURL('image/jpeg', 0.92) + ')'
+    }
+    draw()
+    collection.posters([id], draw, detail.signal)
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
-    el('.spec').textContent = el('.meta').textContent = [m.year, m.genre, m.rating, m.runtime].join(
-      '  ·  ',
-    )
+    el('.spec').textContent = el('.meta').textContent = [m.year, m.genre, m.rating, m.runtime]
+      .filter(Boolean)
+      .join('  ·  ')
     el('.synopsis').textContent = m.summary
+    const watch = el<HTMLAnchorElement>('#watch')
+    watch.hidden = !m.url
+    if (m.url) watch.href = m.url
+    else watch.removeAttribute('href')
     for (const button of ['#prev', '#next']) el(button).hidden = order.length <= 1
     flip(false)
     updateSaved()
     if (!inspect.open) inspect.showModal()
   }
   function renderResults() {
+    grid?.abort()
+    grid = new AbortController()
     const results = el('#results')
     results.replaceChildren()
     const query = input.value.trim().toLowerCase()
-    const ids = onlySaved
-      ? [...saved]
-      : featured.filter((id) =>
-          (catalog[id].title + ' ' + catalog[id].genre).toLowerCase().includes(query),
-        )
-    ids.forEach((id) => {
+    const ids = collection.order.filter((id) => {
+      if (onlySaved) return collection.saved.has(key(id))
+      const m = collection.items[id]
+      return [m.title, m.year, m.genre].join(' ').toLowerCase().includes(query)
+    })
+    const pages = Math.ceil(ids.length / capacity)
+    page = Math.max(0, Math.min(pages - 1, page))
+    const visible = ids.slice(page * capacity, (page + 1) * capacity)
+    const images = new Map<number, HTMLImageElement>()
+    const draw = (id: number) => {
+      images.get(id)!.src = collection.tape(id).cover.image.toDataURL('image/jpeg', 0.87)
+    }
+    visible.forEach((id) => {
       const button = document.createElement('button')
       const img = new Image()
-      img.src = imgs[id].front
+      images.set(id, img)
+      draw(id)
       img.alt = ''
-      button.append(img, catalog[id].title)
+      button.append(img, collection.items[id].title)
       button.onclick = () => {
         order = ids
         openTape(id)
       }
       results.append(button)
     })
+    collection.posters(visible, draw, grid.signal)
+    el('#gridPages').hidden = pages <= 1
+    el('#gridPages span').textContent = page + 1 + ' / ' + pages
+    el<HTMLButtonElement>('#gridPrev').disabled = page === 0
+    el<HTMLButtonElement>('#gridNext').disabled = page === pages - 1
+    library.scrollTop = 0
     if (!ids.length) {
       const p = document.createElement('p')
       p.textContent = onlySaved
@@ -79,8 +101,10 @@ export function setupLibrary(art: Awaited<ReturnType<typeof loadCovers>>) {
   function browse(list: boolean) {
     onlySaved = list
     input.value = ''
+    page = 0
     el('#field').hidden = list
     el('#library h1').textContent = list ? 'My List' : 'Search tapes'
+    el('#sessionNote').hidden = !collection.server || !list
     renderResults()
     library.showModal()
     if (!list) input.focus()
@@ -89,20 +113,36 @@ export function setupLibrary(art: Awaited<ReturnType<typeof loadCovers>>) {
   const skip = (d: number) => openTape(order[(order.indexOf(current) + d + order.length) % order.length])
   el('#flip').onclick = el('#case').onclick = toggle
   el('#save').onclick = () => {
-    if (saved.has(current)) saved.delete(current)
-    else saved.add(current)
-    try {
-      localStorage.setItem('aisle95:list', JSON.stringify([...saved]))
-    } catch {}
+    const saved = collection.saved,
+      id = key(current)
+    if (saved.has(id)) saved.delete(id)
+    else saved.add(id)
+    if (!collection.server)
+      try {
+        localStorage.setItem('aisle95:list', JSON.stringify([...saved].map(Number)))
+      } catch {}
     updateSaved()
   }
   el('#prev').onclick = () => skip(-1)
   el('#next').onclick = () => skip(1)
+  el('#gridPrev').onclick = () => {
+    page--
+    renderResults()
+  }
+  el('#gridNext').onclick = () => {
+    page++
+    renderResults()
+  }
   el('#return').onclick = el('#inspect .close').onclick = () => inspect.close()
   el('#library .close').onclick = () => library.close()
   inspect.onclose = () => {
-    order = featured
+    detail?.abort()
+    order = collection.order
     if (library.open && onlySaved) renderResults()
+  }
+  library.onclose = () => {
+    grid?.abort()
+    el('#results').replaceChildren()
   }
   inspect.onclick = (e) => {
     if (e.target === inspect) inspect.close()
@@ -120,7 +160,20 @@ export function setupLibrary(art: Awaited<ReturnType<typeof loadCovers>>) {
   }
   el('#search').onclick = () => browse(false)
   el('#list').onclick = () => browse(true)
-  input.oninput = renderResults
+  input.oninput = () => {
+    page = 0
+    renderResults()
+  }
   updateSaved()
-  return { openTape, browse, active: () => inspect.open || library.open }
+  return {
+    openTape,
+    browse,
+    active: () => !!document.querySelector('dialog[open]'),
+    setCollection(next: Collection) {
+      collection = next
+      current = 0
+      order = next.order
+      updateSaved()
+    },
+  }
 }

@@ -131,7 +131,7 @@ export function marquee(label: string, large: boolean) {
     c.textBaseline = 'middle'
     c.font = large ? '150px Anton' : '134px Anton'
     c.letterSpacing = '4px'
-    const end = c.measureText(label).width / 2 + 52
+    const end = Math.min(w / 2 + 30, c.measureText(label).width / 2 + 52)
     for (let i = 0; i < 3; i++) {
       c.fillStyle = ['#ffcf39', '#ff852a', '#f64030'][i]
       for (const sign of [-1, 1]) c.fillRect(end * sign, i * 26 - 36, sign * (w / 2 + 30 - end), 19)
@@ -140,10 +140,10 @@ export function marquee(label: string, large: boolean) {
     c.shadowOffsetY = 7
     c.shadowOffsetX = 5
     c.fillStyle = large ? '#ffcf39' : '#fff1c5'
-    c.fillText(label, 0, 5)
+    c.fillText(label, 0, 5, w - 120)
   })
 }
-export function neon() {
+export function neon(text = 'Be Kind, Rewind') {
   return paint(1536, 300, (c) => {
     c.font = '184px Yellowtail'
     c.textAlign = 'center'
@@ -153,7 +153,7 @@ export function neon() {
     for (const b of [72, 46, 24, 12, 6, 1]) {
       c.shadowBlur = b
       if (b < 10) c.fillStyle = '#fff2ec'
-      c.fillText('Be Kind, Rewind', 768, 151)
+      c.fillText(text, 768, 151, 1420)
     }
   })
 }

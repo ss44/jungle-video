@@ -532,3 +532,191 @@ h1 {
   text-align: center;
   padding: 0 26px;
 }
+#plex,
+#authorize,
+#watch {
+  border-radius: 12px;
+  background: var(--gold);
+  color: #10192d;
+  text-decoration: none;
+  font-weight: 700;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+}
+#plex span {
+  max-width: 19vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#plex:hover,
+#authorize:hover,
+#watch:hover {
+  background: #ffdf75;
+}
+#plex svg {
+  stroke-width: 3;
+  width: 16px;
+}
+#account {
+  width: min(94vw, 460px);
+}
+#account h1,
+.detail h1,
+#results button {
+  overflow-wrap: anywhere;
+}
+#accountStatus,
+#sessionNote {
+  color: #c3cfe4;
+  line-height: 1.5;
+}
+#authorize,
+#watch,
+.pages {
+  display: flex;
+  height: 46px;
+}
+#watch {
+  margin-top: 4px;
+  min-width: 230px;
+}
+#options {
+  display: grid;
+  gap: 9px;
+}
+#options button,
+#signOut {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #192745;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#options button:hover,
+#signOut:hover {
+  background: #213860;
+}
+#options small {
+  font-weight: 500;
+  color: #dbe4f0;
+  white-space: nowrap;
+}
+#signOut {
+  background: none;
+  color: var(--gold);
+  margin-top: 12px;
+}
+.pages {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pages button {
+  width: 40px;
+  height: 40px;
+}
+.pages button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+#aisles {
+  position: absolute;
+  top: 92px;
+  right: 32px;
+  border: var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+}
+#gridPages {
+  margin: 12px 0 -10px;
+}
+.synopsis {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.back strong,
+.spec {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.back strong {
+  font-size: 1.65em;
+  overflow: hidden;
+  max-height: 3.45em;
+  flex-shrink: 0;
+}
+.barcode,
+.rental {
+  flex-shrink: 0;
+}
+#hint {
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail h1 {
+  text-align: center;
+  max-width: 90vw;
+  font-size: clamp(20px, 3.5vh, 32px);
+}
+.meta {
+  max-width: 90vw;
+}
+#inspect:has(#watch:not([hidden])) #case {
+  width: min(64vw, 33dvh, 352px);
+  font-size: min(3.2vw, 1.65dvh, 17.6px);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  #aisles {
+    top: 68px;
+    right: 16px;
+    height: 38px;
+    font-size: 14px;
+  }
+  #plex {
+    padding: 0 10px;
+    font-size: 14px;
+    gap: 2px;
+  }
+  #plex span {
+    max-width: 25vw;
+  }
+  #list {
+    font-size: 0;
+    gap: 0;
+  }
+  #screen {
+    display: none;
+  }
+  #plex svg {
+    display: none;
+  }
+}
+@media (max-width: 460px) {
+  #plex span {
+    max-width: 110px;
+  }
+  header {
+    padding: 12px;
+  }
+  .brand {
+    font-size: 23px;
+  }
+  .brand img {
+    width: 27px;
+  }
+}
+@media (max-width: 350px) {
+  #plex span {
+    max-width: 65px;
+  }
+}
+[hidden] {
+  display: none !important;
+}
