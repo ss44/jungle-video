@@ -82,7 +82,7 @@ async function start() {
     el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
     el('#store').classList.add('no-webgl')
     el('.brand').onclick = () => library.browse(false)
-    library.browse(false)
+    if (!library.active()) library.browse(false)
     return
   }
   const renderer = new T.WebGLRenderer({ canvas, context })

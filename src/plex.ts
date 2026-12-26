@@ -23,10 +23,10 @@ export type Server = {
   accessToken: string
   owned: boolean
   provides: string
-  connections: { uri: string; local: boolean; relay: boolean }[]
+  connections: { uri: string; address?: string; local: boolean; relay?: boolean }[]
 }
 export type Section = { key: string; title: string; type: 'movie' | 'show' }
-export type Connection = { server: Server; origin: string; sections: Section[] }
+export type Connection = { server: Server; origin: string; local: boolean; sections: Section[] }
 export type PlexMovie = Movie & { key: string; thumb?: string; url: string }
 type Container = { Directory?: Section[]; Metadata?: Metadata[]; totalSize?: number; offset?: number }
 type Metadata = {
@@ -45,25 +45,28 @@ async function request(
   url: string,
   signal: AbortSignal,
   token?: string,
-  method = 'GET',
-  image = false,
-  timeout = 15000,
+  { method = 'GET', image = false, timeout = 15000, local = false, identity = false } = {},
 ) {
   client ??= deviceId()
   const response = await fetch(url, {
     method,
+    // Also constrain DNS results in browsers that support address space checks.
+    ...(!local && { targetAddressSpace: 'public' }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
     redirect: 'error',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
-    headers: {
-      Accept: image ? 'image/*' : 'application/json',
-      'X-Plex-Client-Identifier': client,
-      'X-Plex-Product': product,
-      'X-Plex-Version': '1.0',
-      ...(token ? { 'X-Plex-Token': token } : {}),
-    },
+    // The public identity check needs no custom headers or CORS preflight.
+    headers: identity
+      ? { Accept: 'application/json' }
+      : {
+          Accept: image ? 'image/*' : 'application/json',
+          'X-Plex-Client-Identifier': client,
+          'X-Plex-Product': product,
+          'X-Plex-Version': '1.0',
+          ...(token ? { 'X-Plex-Token': token } : {}),
+        },
   })
   if (!response.ok) {
     if (response.status === 401 || response.status === 403)
@@ -76,8 +79,46 @@ async function request(
   return response
 }
 
+const pendingLogin = 'aisle95:pending-login'
+const returnHash = '#plex-return'
+
+async function checkPin(id: number, signal: AbortSignal) {
+  const result = await (await request(pins + '/' + id, signal)).json()
+  if (typeof result.authToken === 'string' && result.authToken) return result.authToken as string
+}
+
+export function takeLogin() {
+  if (location.hash !== returnHash) return
+  history.replaceState(null, '', location.pathname + location.search)
+  try {
+    const saved = sessionStorage.getItem(pendingLogin)
+    sessionStorage.removeItem(pendingLogin)
+    if (!saved) return null
+    const pending = JSON.parse(saved)
+    if (
+      Number.isSafeInteger(pending.id) &&
+      pending.deadline > Date.now() &&
+      typeof pending.client === 'string'
+    ) {
+      client = pending.client
+      return pending.id as number
+    }
+  } catch {
+    // A missing or invalid pending session requires a fresh sign-in.
+  }
+  return null
+}
+
+export async function completeLogin(id: number | null, signal: AbortSignal) {
+  if (id === null) throw new PlexError('This sign-in expired or was cancelled. Please start again.')
+  const token = await checkPin(id, signal)
+  if (!token) throw new PlexError('Plex didn’t approve this sign-in. Please start again.')
+  return token
+}
+
 export async function beginLogin(signal: AbortSignal) {
-  const pin = await (await request(pins + '?strong=true', signal, undefined, 'POST')).json()
+  const pin = await (await request(pins + '?strong=true', signal, undefined, { method: 'POST' })).json()
+  signal.throwIfAborted()
   if (!Number.isSafeInteger(pin.id) || !pin.code || !pin.expiresIn)
     throw new PlexError('Plex did not return a sign-in code.')
   const params = new URLSearchParams({
@@ -86,14 +127,25 @@ export async function beginLogin(signal: AbortSignal) {
     'context[device][product]': product,
   })
   const deadline = Date.now() + pin.expiresIn * 1000
+  const auth = 'https://app.plex.tv/auth#?'
+  try {
+    // Keep only the pending PIN ID and client context in this tab. Never accept
+    // a PIN ID from the return URL or persist an approval code or token.
+    sessionStorage.setItem(pendingLogin, JSON.stringify({ id: pin.id, client, deadline }))
+    signal.addEventListener('abort', () => sessionStorage.removeItem(pendingLogin), { once: true })
+    params.set('forwardUrl', location.origin + location.pathname + returnHash)
+    return { url: auth + params }
+  } catch {
+    // Without tab storage, keep the original page alive to check the PIN.
+  }
   return {
-    url: 'https://app.plex.tv/auth#?' + params,
+    url: auth + params,
     async finish() {
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1500))
         signal.throwIfAborted()
-        const result = await (await request(pins + '/' + pin.id, signal)).json()
-        if (typeof result.authToken === 'string' && result.authToken) return result.authToken as string
+        const token = await checkPin(pin.id, signal)
+        if (token) return token
       }
       throw new PlexError('This sign-in expired. Please start again.')
     },
@@ -123,47 +175,103 @@ function secureOrigin(uri: string) {
     /* Ignore invalid connection candidates. */
   }
 }
-export async function connect(server: Server, signal: AbortSignal): Promise<Connection> {
-  // Probe only URLs supplied by Plex for the selected server. Verify the
-  // machine ID without a token before sending that server's access token.
-  const candidates = server.connections.filter((c) => secureOrigin(c.uri))
-  const rank = (c: Server['connections'][number]) => (c.relay ? 2 : c.local ? 0 : 1)
-  for (const tier of [0, 1, 2]) {
+
+function localHost(host: string) {
+  const name = host.toLowerCase().replace(/^\[|\]$|\.$/g, '')
+  if (/(^|\.)(localhost|local)$/.test(name)) return true
+  // Plex encodes the address in the first label of its HTTPS hostnames.
+  const address = name.endsWith('.plex.direct') ? name.split('.')[0].replaceAll('-', '.') : name
+  if (address === '::1' || address === '..1') return true
+  return (
+    /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\./.test(address) ||
+    /^(?:f[cd][\da-f]{2}|fe[89ab][\da-f])[:.]/.test(address)
+  )
+}
+
+export function serverRoutes(server: Server) {
+  const remote: string[] = [],
+    relay: string[] = [],
+    local: string[] = []
+  for (const c of server.connections ?? []) {
+    const origin = secureOrigin(c.uri)
+    if (!origin) continue
+    if (c.local !== false || localHost(new URL(origin).hostname) || (c.address && localHost(c.address)))
+      local.push(origin)
+    else if (c.relay) relay.push(origin)
+    else remote.push(origin)
+  }
+  return { remote, relay, local }
+}
+
+async function tryConnection(
+  server: Server,
+  origin: string,
+  local: boolean,
+  signal: AbortSignal,
+): Promise<Connection> {
+  // Verify the machine ID before sending the server's access token.
+  const identity = await request(origin + '/identity', signal, undefined, {
+    identity: true,
+    local,
+    timeout: local ? 30000 : 6000,
+  })
+  const text = await identity.text()
+  const machine = text.trimStart().startsWith('<')
+    ? new DOMParser()
+        .parseFromString(text, 'application/xml')
+        .documentElement.getAttribute('machineIdentifier')
+    : JSON.parse(text).MediaContainer?.machineIdentifier
+  if (machine !== server.clientIdentifier)
+    throw new PlexError('The server identity didn’t match. Refresh the server list and try again.')
+  try {
+    const response = await request(origin + '/library/sections', signal, server.accessToken, {
+      local,
+    })
+    const container: Container = (await response.json()).MediaContainer
+    const sections = (container.Directory ?? []).filter(
+      (s) => ['movie', 'show'].includes(s.type) && /^\d+$/.test(s.key),
+    )
+    return { server, origin, local, sections }
+  } catch (err) {
     signal.throwIfAborted()
-    const choices = candidates.filter((c) => rank(c) === tier)
+    if (err instanceof PlexError) throw err
+    throw new PlexError(
+      'Connected to the server, but couldn’t read its libraries. Check library access in Plex Web.',
+    )
+  }
+}
+
+export async function connect(server: Server, signal: AbortSignal, local = false): Promise<Connection> {
+  const routes = serverRoutes(server)
+  let failure: PlexError | undefined
+  for (const choices of local ? [routes.local] : [routes.remote, routes.relay]) {
+    signal.throwIfAborted()
     if (!choices.length) continue
     const cancel = new AbortController()
     const attempt = AbortSignal.any([signal, cancel.signal])
     try {
-      return await Promise.any(
-        choices.map(async (c) => {
-          const origin = secureOrigin(c.uri)!
-          const identity = await request(origin + '/identity', attempt, undefined, 'GET', false, 4200)
-          const text = await identity.text()
-          const machine = text.trimStart().startsWith('<')
-            ? new DOMParser()
-                .parseFromString(text, 'application/xml')
-                .documentElement.getAttribute('machineIdentifier')
-            : JSON.parse(text).MediaContainer?.machineIdentifier
-          if (machine !== server.clientIdentifier) throw new Error('Identity mismatch')
-          const response = await request(origin + '/library/sections', attempt, server.accessToken)
-          const container: Container = (await response.json()).MediaContainer
-          const sections = (container.Directory ?? []).filter(
-            (s) => ['movie', 'show'].includes(s.type) && /^\d+$/.test(s.key),
-          )
-          return { server, origin, sections }
-        }),
-      )
+      return await Promise.any(choices.map((origin) => tryConnection(server, origin, local, attempt)))
     } catch (err) {
       signal.throwIfAborted()
-      if (err instanceof AggregateError && err.errors.every((e) => e instanceof PlexError) && tier === 2)
-        throw err.errors[0]
+      if (!(err instanceof AggregateError)) throw err
+      failure ??= err.errors.find((e) => e instanceof PlexError)
     } finally {
       cancel.abort()
     }
   }
+  if (failure) throw failure
+  if (local)
+    throw new PlexError(
+      'Couldn’t reach this server locally. Check that it’s online, you’re on the same network and your browser allows local access.',
+    )
+  if (!routes.remote.length && !routes.relay.length)
+    throw new PlexError(
+      routes.local.length
+        ? 'Plex only lists a local HTTPS connection for this server.'
+        : 'Plex didn’t list a secure connection. Check the server’s secure connection settings.',
+    )
   throw new PlexError(
-    'No secure route to this server. Check that it’s online, allow local network access if prompted, or choose another server.',
+    'Couldn’t reach this server remotely. Check that it’s online and available in Plex Web.',
   )
 }
 
@@ -218,9 +326,7 @@ export async function readLibrary(
       connection.origin + '/library/sections/' + section.key + '/all?' + query,
       signal,
       connection.server.accessToken,
-      'GET',
-      false,
-      30000,
+      { timeout: 30000, local: connection.local },
     )
     const container: Container = (await response.json()).MediaContainer
     const rows = container.Metadata ?? []
@@ -246,13 +352,10 @@ export async function getPoster(connection: Connection, thumb: string, signal: A
   const params = new URLSearchParams({ width: '416', height: '624', minSize: '1', url: thumb })
   for (const path of ['/photo/:/transcode?' + params, thumb]) {
     try {
-      const response = await request(
-        connection.origin + path,
-        signal,
-        connection.server.accessToken,
-        'GET',
-        true,
-      )
+      const response = await request(connection.origin + path, signal, connection.server.accessToken, {
+        image: true,
+        local: connection.local,
+      })
       const blob = await response.blob()
       if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(blob.type)) continue
       return await createImageBitmap(blob)

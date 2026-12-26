@@ -1,6 +1,9 @@
 import { el } from './library'
 import {
   beginLogin,
+  takeLogin,
+  completeLogin,
+  serverRoutes,
   discover,
   connect,
   readLibrary,
@@ -46,6 +49,7 @@ export function setupAccount(enter: (collection: Collection) => void) {
     message: string,
     task: (signal: AbortSignal) => Promise<void>,
     back?: () => void,
+    retry: () => void = () => run(title, message, task, back),
   ) {
     operation.abort()
     operation = new AbortController()
@@ -62,7 +66,7 @@ export function setupAccount(enter: (collection: Collection) => void) {
           ? err.message
           : 'Check your connection and try again. Your browser must allow requests to Plex.',
       )
-      action('Try again', () => run(title, message, task, back))
+      action('Try again', retry)
       if (back) action('Back', back)
     }
   }
@@ -72,13 +76,14 @@ export function setupAccount(enter: (collection: Collection) => void) {
       signal.throwIfAborted()
       link.href = pin.url
       link.hidden = false
-      status.textContent =
-        'Approve Aisle 95 on Plex, then come back to this tab. Your session ends when you sign out or reload.'
-      link.onclick = () => {
-        status.textContent = 'Waiting for Plex approval… Return here after signing in.'
-        link.textContent = 'Reopen Plex ↗'
+      link.target = pin.finish ? '_blank' : '_self'
+      if (!pin.finish) {
+        status.textContent =
+          'Plex will bring you back here after approval. Your session ends when you sign out or reload.'
+        return
       }
-      link.textContent = 'Continue to Plex ↗'
+      status.textContent =
+        'Tab storage is unavailable. Approve Aisle 95 on Plex, then return to this tab.'
       const granted = await pin.finish()
       signal.throwIfAborted()
       token = granted
@@ -96,14 +101,29 @@ export function setupAccount(enter: (collection: Collection) => void) {
       action('Refresh servers', servers)
     })
   }
-  function select(server: Server) {
+  function select(server: Server, local = false) {
     void run(
       server.name,
-      'Checking secure connections…',
+      local ? 'Connecting over your local network…' : 'Checking remote connections…',
       async (signal) => {
-        const connection = await connect(server, signal)
-        signal.throwIfAborted()
-        showSections(connection)
+        try {
+          const connection = await connect(server, signal, local)
+          signal.throwIfAborted()
+          showSections(connection)
+        } catch (err) {
+          signal.throwIfAborted()
+          const routes = serverRoutes(server)
+          if (local || !routes.local.length || !(err instanceof PlexError)) throw err
+          render(
+            server.name,
+            err.message +
+              ' Your browser may ask for permission to use the local network. Aisle 95 only contacts this server and doesn’t scan for devices.',
+          )
+          action('Try local network', () => select(server, true))
+          if (routes.remote.length || routes.relay.length)
+            action('Retry remote connection', () => select(server))
+          action('Back', servers)
+        }
       },
       servers,
     )
@@ -144,6 +164,22 @@ export function setupAccount(enter: (collection: Collection) => void) {
         panel.close()
       },
       back,
+    )
+  }
+  const pending = takeLogin()
+  if (pending !== undefined) {
+    panel.showModal()
+    void run(
+      'Sign in with Plex',
+      'Checking Plex approval…',
+      async (signal) => {
+        const granted = await completeLogin(pending, signal)
+        signal.throwIfAborted()
+        token = granted
+        servers()
+      },
+      undefined,
+      login,
     )
   }
   el('#plex').onclick = () => {
