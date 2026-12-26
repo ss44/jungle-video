@@ -1,31 +1,46 @@
 # Aisle 95
 
-*Your Plex library, back on tape.*
+_Your Plex library, back on tape._
 
-Walk through a ’90s video rental store in your browser, pick up a VHS case, and flip it over to read the back.
+[Enter Aisle 95](https://aisle-95.publicwalrus128.chatgpt.site) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml)
+
+Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. The demo has 12 fictional movies with original cover artwork.
 
 ![The New Releases display between the Action and Comedy shelves](docs/store.png)
 
-## First prototype
+## Phase 1
 
-The store contains 12 fictional movies with original cover artwork. Each is on the New Releases display, with extra copies on the genre shelves. Walk around the display to browse the Staff Picks spines. Search by title or genre and use **My List** to save movies in the current browser when local storage is available.
+1. Choose **Sign in with Plex** and then **Continue to Plex**. The Plex sign-in page opens in another tab.
+2. Approve Aisle 95 on Plex and return to the original tab. Leave it open while you sign in.
+3. Choose an owned or shared server and a movie or TV library. No server address or personal API key is required.
+4. Browse 48 titles per aisle or search the entire selected library by title, year or genre. The wall sign shows your server name. The central rack shows the library name.
+5. Choose **Open in Plex** to visit the selected item in Plex Web. You may need to sign in there. Play from the item page. Native app launch, automatic playback, individual episode selection and queues are future work.
+6. Select the server name to change servers, change libraries or sign out of Aisle 95.
 
-The store uses WebGL 2. Browsers without WebGL can still use the searchable catalog. The store has a fixed layout for now. Plex sign-in, media import, TV shows, adaptive floor plans, and playback are future work.
+The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
+
+## Privacy and connectivity
+
+The public URL serves a static build. Each visitor authorizes their own account. The browser follows the [Plex PIN flow and server discovery protocol](https://developer.plex.tv/pms/). It sends account credentials only to Plex and uses the selected server’s access token for metadata and artwork. Access tokens stay in memory. A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
+
+Reload or sign out to end the local session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
+
+The browser needs a reachable HTTPS connection to the chosen server. Aisle 95 tries local, remote and relay addresses supplied by Plex, checking server identity first. Allow local network access if the browser asks. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable. Check access in Plex Web, retry, or choose a different server.
 
 ## Controls
 
-| Action | Desktop | Touch |
-| --- | --- | --- |
-| Walk | W A S D | On-screen joystick |
-| Look around | Drag or use the arrow keys | Drag the scene |
-| Pick up | Click a case | Tap a case |
-| Flip | Click the case or press F | Tap the case |
-| Browse adjacent titles | Left and right arrows | On-screen arrows |
-| Put back | Esc or Put back | Put back |
-| Find a movie | / or the search icon | Search icon |
-| Return to New Releases | Home or the Aisle 95 logo | Aisle 95 logo |
+| Action                       | Desktop                    | Touch              |
+| ---------------------------- | -------------------------- | ------------------ |
+| Walk                         | W A S D                    | On-screen joystick |
+| Look around                  | Drag or use the arrow keys | Drag the scene     |
+| Pick up                      | Click a case               | Tap a case         |
+| Flip                         | Click the case or press F  | Tap the case       |
+| Browse adjacent titles       | Left and right arrows      | On-screen arrows   |
+| Put back                     | Esc or Put back            | Put back           |
+| Find a title                 | / or the search icon       | Search icon        |
+| Return to the center display | Home or the Aisle 95 logo  | Aisle 95 logo      |
 
-## Run locally
+## Run and test
 
 Use Node.js 22.12+ and npm.
 
@@ -34,9 +49,7 @@ npm ci
 npm run dev
 ```
 
-For an offline copy, run `npm run build` and open `dist/index.html` in a browser. The build includes the artwork and fonts in a single file. No server, Plex account, or API key is needed.
-
-## Test
+For a portable build, run `npm run build`. The generated `dist/index.html` includes fonts and artwork. The demo works offline. Use HTTPS or localhost for Plex sign-in.
 
 ```sh
 npm run build
@@ -44,8 +57,10 @@ npx playwright install chromium
 npm test
 ```
 
-The browser tests open the built file directly. To use an existing Chromium installation, set `CHROMIUM_PATH` to its executable path.
+Set `CHROMIUM_PATH` to use an existing Chromium installation. Browser tests cover desktop, touch, reduced motion, WebGL fallback and simulated Plex responses. No CI secrets or real accounts are needed. Testing an approved account on real servers remains a manual validation step.
 
-## Connecting Plex next
+## Releases and next phases
 
-The goal is to put the selected server’s name above the door and build each case from its artwork and metadata. The store should add rows as the collection grows. The next integration milestone is signing in and filling one shelf from a real library. Playback handoff needs testing across Plex clients before adding **Watch Now**.
+**Verify prototype** builds the app, runs the Chromium suite and validates the phase definitions on pushes to main and pull requests. The public site is a separate deployment of the built HTML file. A Git push alone does not change the live site.
+
+**Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).
