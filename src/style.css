@@ -668,10 +668,6 @@ h1 {
 .meta {
   max-width: 90vw;
 }
-#inspect:has(#watch:not([hidden])) #case {
-  width: min(64vw, 33dvh, 352px);
-  font-size: min(3.2vw, 1.65dvh, 17.6px);
-}
 @media (max-width: 720px), (pointer: coarse) {
   #aisles {
     top: 68px;
