@@ -10,8 +10,8 @@ Walk through a ’90s video rental store, pick up a VHS case, and flip it over t
 
 ## Using the store
 
-1. Choose **Sign in with Plex** and then **Continue to Plex**. The Plex sign-in page opens in another tab.
-2. Approve Aisle 95 on Plex and return to the original tab. Leave it open while you sign in.
+1. Choose **Sign in with Plex** and then **Continue to Plex**. Plex opens in the same tab.
+2. Approve Aisle 95 on Plex. Plex returns you to the server list automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
 3. Choose an owned or shared server and a movie or TV library. No server address or personal API key is required.
 4. Browse 48 titles per aisle or search the entire selected library by title, year or genre. The wall sign shows your server name. The central rack shows the library name.
 5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same library remembers the episode you picked.
@@ -34,11 +34,11 @@ The public URL serves a static build. Each visitor authorizes their own account.
 
 Remote playback requests a [temporary token from the selected server](https://developer.plex.tv/pms/). It grants the player your access to that server for up to 48 hours. The [Plex Companion command](https://github.com/plexinc/plex-media-player/wiki/Remote-control-API) carries this token in an HTTPS request URL, which can appear in server or proxy logs. Only use players you trust. Never share network captures or command URLs.
 
-A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
+During sign-in, the tab temporarily stores the PIN ID, client identifier and expiry so it can check approval when Plex redirects back. A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
 
 Reload or sign out to end the local session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
 
-The browser needs a reachable HTTPS connection to the chosen server. Aisle 95 tries local, remote and relay addresses supplied by Plex, checking server identity first. Allow local network access if the browser asks. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable. Check access in Plex Web, retry, or choose a different server.
+The browser needs a reachable HTTPS connection to the chosen server. Aisle 95 tries remote addresses and then Plex Relay, checking server identity before sending the server token. If neither works and Plex lists a secure local address, you can choose **Try local network**. Your browser may ask for local network permission. The app uses the addresses Plex lists for the selected server and does not scan for devices. You can decline and go back to choose another server. HTTP-only servers and connections blocked by DNS, browser policy or server configuration may be unavailable. Check access in Plex Web, retry, or choose a different server.
 
 ## Controls
 

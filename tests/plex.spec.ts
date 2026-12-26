@@ -29,10 +29,16 @@ const devices = [
 ]
 async function mock(page: Page, resources: unknown[] = devices) {
   const requests: { host: string; path: string; token?: string }[] = []
-  let polls = 0
+
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.href === start) return route.fulfill({ path: 'dist/index.html', contentType: 'text/html' })
+    if (url.origin === 'https://app.plex.tv' && url.pathname === '/auth')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<script>location.replace(new URLSearchParams(location.hash.slice(2)).get('forwardUrl'))</script>`,
+      })
+    if (url.origin === new URL(start).origin && url.pathname === '/')
+      return route.fulfill({ path: 'dist/index.html', contentType: 'text/html' })
     const path = url.pathname
     const token = route.request().headers()['x-plex-token']
     requests.push({ host: url.host, path: path + url.search, token })
@@ -40,7 +46,7 @@ async function mock(page: Page, resources: unknown[] = devices) {
       return route.fulfill({ json: data })
     }
     if (path === '/api/v2/pins') return json({ id: 456, code: 'opaque-code', expiresIn: 120 })
-    if (path === '/api/v2/pins/456') return json({ authToken: ++polls === 1 ? null : account })
+    if (path === '/api/v2/pins/456') return json({ authToken: account })
     if (path === '/api/v2/resources') return json(resources)
     if (path === '/identity') {
       if (url.origin === host)
@@ -101,7 +107,12 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   const params = new URLSearchParams(link.hash.slice(2))
   expect(params.get('code')).toBe('opaque-code')
   expect(params.get('clientID')).toBeTruthy()
+  expect(params.get('forwardUrl')).toBe(start + '#plex-return')
+  await page.locator('#authorize').click()
   await expect(page.locator('#options button').first()).toContainText('Home', { timeout: 10000 })
+  await expect(page).toHaveURL(start)
+  expect(page.context().pages()).toHaveLength(1)
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0)
   await expect(page.locator('#options')).not.toContainText('Player')
   await page.getByText('Shared cinema', { exact: true }).click()
   await expect(page.locator('#options')).not.toContainText('Music')
@@ -136,6 +147,9 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   await page.keyboard.press('Escape')
   await page.locator('#plex').click()
   await page.locator('#options').getByText('Home', { exact: true }).click()
+  await expect(page.locator('#accountStatus')).toContainText('permission')
+  expect(requests.some((r) => r.host === 'home.example')).toBe(false)
+  await page.getByText('Try local network').click()
   await page.getByText('Box sets', { exact: true }).click()
   await expect(page.locator('#aisles')).toBeHidden()
   await expect(page.locator('#count')).toBeEmpty()
@@ -151,8 +165,8 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   expect(requests.some((r) => r.path.startsWith('/photo/:/transcode'))).toBe(true)
   for (const r of requests) {
     expect(r.path).not.toMatch(/test-account|test-shared|X-Plex-Token/i)
-    expect(r.host).not.toMatch(/foreign|insecure/)
-    if (r.host === 'wrong.example' || r.path === '/identity') expect(r.token).toBeUndefined()
+    expect(r.host).not.toMatch(/foreign|insecure|wrong/)
+    if (r.path === '/identity') expect(r.token).toBeUndefined()
     if (r.path.startsWith('/api/v2/resources')) expect(r.token).toBe(account)
     if (r.path.startsWith('/library/') || r.path.startsWith('/photo/'))
       expect(r.token).toBe(r.host === 'home.example' ? 'test-home' : serverKey)
@@ -165,11 +179,70 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
 test('expired authorization can be retried or cancelled', async ({ page }) => {
   await mock(page)
   await page.route('**/pins/456', (route) => route.fulfill({ status: 404 }))
+  await page.locator('#authorize').click()
   await expect(page.locator('#accountStatus')).toContainText('expired', { timeout: 10000 })
   await page.getByText('Try again').click()
   await expect(page.locator('#authorize')).toBeVisible()
   await page.getByLabel('Close Plex').click()
   await expect(page.locator('#account')).not.toBeVisible()
+})
+
+test('a verified relay works without contacting local or mislabelled private addresses', async ({
+  page,
+}) => {
+  const requests = await mock(page)
+  await page.route('**/api/v2/resources?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...devices[0],
+          connections: [
+            { uri: 'https://home.example', local: true },
+            { uri: 'https://192-168-1-22.server.plex.direct:32400', local: false },
+            { uri: 'https://custom.example', address: 'fd00::1', local: false },
+            { uri: 'https://wrong.example', local: false },
+            { uri: host, local: false, relay: true },
+          ],
+        },
+      ],
+    }),
+  )
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.getByText('Film shelf')).toBeVisible()
+  expect(requests.filter((r) => !r.path.startsWith('/api/'))).toEqual([
+    { host: 'wrong.example', path: '/identity', token: undefined },
+    { host: 'remote.example', path: '/identity', token: undefined },
+    { host: 'remote.example', path: '/library/sections', token: serverKey },
+  ])
+})
+
+test('remote errors survive fallback and local permission can be declined', async ({ page }) => {
+  const requests = await mock(page)
+  await page.route('**/library/sections', (route) => route.fulfill({ status: 403 }))
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#accountStatus')).toContainText('Plex denied access')
+  await page.getByText('Retry remote connection').click()
+  await expect(page.locator('#accountStatus')).toContainText('permission')
+  expect(requests.some((r) => r.host === 'wrong.example')).toBe(false)
+  await page.getByText('Back', { exact: true }).click()
+  await page.getByText('Home', { exact: true }).click()
+  await page.route('https://home.example/identity', (route) => route.abort('accessdenied'))
+  await page.getByText('Try local network').click()
+  await expect(page.locator('#accountStatus')).toContainText('locally')
+  await page.getByText('Back', { exact: true }).click()
+  await expect(page.getByText('Shared cinema', { exact: true })).toBeVisible()
+})
+
+test('cancelling clears pending approval and a stale return cannot check a PIN', async ({ page }) => {
+  const requests = await mock(page)
+  await expect(page.locator('#authorize')).toBeVisible()
+  await page.getByLabel('Close Plex').click()
+  await expect.poll(() => page.evaluate(() => sessionStorage.length)).toBe(0)
+  await page.goto(start + '?id=456#plex-return')
+  await expect(page.locator('#accountStatus')).toContainText('expired')
+  expect(requests.some((r) => r.path.endsWith('/456'))).toBe(false)
 })
 
 const episodeRows = [
@@ -187,8 +260,10 @@ const episodeRows = [
   },
   { ratingKey: '704', parentIndex: 2, index: 1, title: 'Back on the air' },
 ]
-async function openSeries(page: Page, server = 'Shared cinema') {
+async function openSeries(page: Page, server = 'Shared cinema', local = false) {
+  await page.locator('#authorize').click()
   await page.locator('#options').getByText(server, { exact: true }).click({ timeout: 15000 })
+  if (local) await page.getByText('Try local network').click()
   await page.getByText('Box sets', { exact: true }).click()
   await expect(page.locator('#account')).toBeHidden()
   if (!(await page.locator('#library').isVisible())) await page.locator('#search').click()
@@ -231,7 +306,7 @@ test('select an exact episode across pages, follow the web link and preserve the
 test('a denied episode request leaves the series link intact and offers retry', async ({ page }) => {
   await mock(page)
   await page.route('**/7/allLeaves?*', (r) => r.fulfill({ status: 403 }), { times: 1 })
-  await openSeries(page, 'Home')
+  await openSeries(page, 'Home', true)
   await expect(page.locator('#retryEpisodes')).toBeVisible()
   await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F7$/)
   await page.route('**/7/allLeaves?*', (r) =>
@@ -399,12 +474,12 @@ test.describe('mobile handoff', () => {
     )
     await expect(page.locator('#progress')).toContainText('1:02:03 of 2:00:00')
     await expect(page.locator('#series')).toBeHidden()
-    expect(
-      requests
-        .filter((r) => r.path === '/identity')
-        .slice(0, 3)
-        .map((r) => r.host),
-    ).toEqual(['wrong.example', 'offline.example', 'home.example'])
+    expect(requests.filter((r) => r.path === '/identity').map((r) => r.host)).toEqual([
+      'offline.example',
+      'home.example',
+      'offline.example',
+      'home.example',
+    ])
     expect(
       requests.filter((r) => r.token === 'test-home').every((r) => r.host === 'home.example'),
     ).toBeTruthy()

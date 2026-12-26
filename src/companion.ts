@@ -46,10 +46,7 @@ async function relay(
     c.origin + '/player/' + command + '?' + params,
     signal,
     c.server.accessToken,
-    'GET',
-    false,
-    8000,
-    player.id,
+    { local: c.local, timeout: 8000, target: player.id },
   )
   const responder = response.headers.get('X-Plex-Client-Identifier')
   if (responder && responder !== player.id)
@@ -58,7 +55,9 @@ async function relay(
 }
 
 export async function players(c: Connection, signal: AbortSignal): Promise<Player[]> {
-  const data = await container(await request(c.origin + '/clients', signal, c.server.accessToken))
+  const data = await container(
+    await request(c.origin + '/clients', signal, c.server.accessToken, { local: c.local }),
+  )
   const found = new Map<string, Player>()
   for (const d of data.Server ?? data.Player ?? []) {
     const caps = new Set(d.protocolCapabilities?.toLowerCase().split(/\s*,\s*/))
@@ -94,19 +93,20 @@ export async function sendPlayback(
     shuffle: '0',
   })
   const queue = await container(
-    await request(origin + '/playQueues?' + query, signal, server.accessToken, 'POST'),
+    await request(origin + '/playQueues?' + query, signal, server.accessToken, {
+      method: 'POST',
+      local: c.local,
+    }),
   )
   if (!/^\d+$/.test(String(queue.playQueueID)) || !Number(queue.playQueueID))
     throw new PlexError('Plex could not create a play queue.')
   // Plex Companion requires a temporary delegation in its playMedia command.
   // Never substitute a persistent account or server token, even on error.
   const grant = await container(
-    await request(
-      origin + '/security/token?type=delegation&scope=all',
-      signal,
-      server.accessToken,
-      'POST',
-    ),
+    await request(origin + '/security/token?type=delegation&scope=all', signal, server.accessToken, {
+      method: 'POST',
+      local: c.local,
+    }),
   )
   if (!grant.token?.startsWith('transient-') || grant.token === server.accessToken)
     throw new PlexError('The server could not authorize this player.')
