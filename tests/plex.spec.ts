@@ -27,7 +27,7 @@ const devices = [
     connections: [{ uri: 'https://home.example', local: true }],
   },
 ]
-async function mock(page: Page) {
+async function mock(page: Page, resources: unknown[] = devices) {
   const requests: { host: string; path: string; token?: string }[] = []
   let polls = 0
   await page.route('**/*', async (route) => {
@@ -41,7 +41,7 @@ async function mock(page: Page) {
     }
     if (path === '/api/v2/pins') return json({ id: 456, code: 'opaque-code', expiresIn: 120 })
     if (path === '/api/v2/pins/456') return json({ authToken: ++polls === 1 ? null : account })
-    if (path === '/api/v2/resources') return json(devices)
+    if (path === '/api/v2/resources') return json(resources)
     if (path === '/identity') {
       if (url.origin === host)
         return route.fulfill({
@@ -230,4 +230,93 @@ test('a denied episode request leaves the series link intact and offers retry', 
   await page.locator('#retryEpisodes').click()
   await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F702$/)
   await expect(page.locator('#progress')).toContainText('Watched')
+})
+
+test('only a responding, linked player can receive an explicit episode queue and resume offset', async ({
+  page,
+}) => {
+  await mock(page, [...devices, { ...devices[1], owned: true, clientIdentifier: 'den' }])
+  await page.route('**/7/allLeaves?*', (r) =>
+    r.fulfill({ json: { MediaContainer: { Metadata: episodeRows } } }),
+  )
+  await page.route('**/clients', (r) =>
+    r.fulfill({
+      body: `<MediaContainer>
+    <Server name="Den" machineIdentifier="den" protocol="plex" protocolCapabilities="playback,timeline,playqueues"/>
+    <Server name="Unlinked" machineIdentifier="client" protocol="plex" protocolCapabilities="playback,timeline,playqueues"/>
+    <Server name="No queues" machineIdentifier="my-id" protocolCapabilities="playback,timeline"/>
+  </MediaContainer>`,
+    }),
+  )
+  const commands: URL[] = []
+  const queues: URL[] = []
+  const targets: string[] = []
+  let grants = 0
+  let polls = 0
+  await page.route('**/player/**', (r) => {
+    const url = new URL(r.request().url())
+    targets.push(r.request().headers()['x-plex-target-client-identifier'])
+    if (url.pathname === '/player/timeline/poll') {
+      if (++polls === 1) return r.fulfill({ status: 403 })
+      return r.fulfill({ body: '<MediaContainer size="0"/>' })
+    }
+    commands.push(url)
+    return r.fulfill({ body: '<Response code="200" status="OK"/>' })
+  })
+  await page.route('**/playQueues?*', (r) => {
+    expect(r.request().method()).toBe('POST')
+    expect(r.request().headers()['x-plex-token']).toBe(serverKey)
+    queues.push(new URL(r.request().url()))
+    return r.fulfill({ json: { MediaContainer: { playQueueID: 42 } } })
+  })
+  await page.route('**/security/token?*', (r) => {
+    expect(r.request().method()).toBe('POST')
+    return r.fulfill({
+      json: { MediaContainer: { token: ++grants === 1 ? serverKey : 'transient-test' } },
+    })
+  })
+  await openSeries(page)
+  await page.locator('#findPlayer').click()
+  const player = page.locator('#player')
+  const status = page.locator('#remoteStatus')
+  await expect(player.locator('option')).toHaveText(['Choose a player', 'Den'])
+  await player.selectOption('den')
+  await expect(status).toContainText('unavailable')
+  await expect(page.locator('#playControls')).toBeHidden()
+  async function connect() {
+    await player.selectOption('')
+    await player.selectOption('den')
+    await expect(page.locator('#resume')).toBeVisible()
+    await expect(page.locator('#resume')).toContainText('12:25')
+  }
+  await connect()
+  expect(queues).toHaveLength(0)
+  await page.locator('#resume').click()
+  await expect(status).toContainText('Couldn’t confirm')
+  expect(commands).toHaveLength(0)
+  await expect(page.locator('#watch')).toBeVisible()
+  await connect()
+  await page.locator('#resume').click()
+  await expect(status).toContainText('sent to Den')
+  await connect()
+  await page.locator('#playFromStart').click()
+  await expect(status).toContainText('sent to Den')
+  expect(queues).toHaveLength(3)
+  for (const queue of queues) {
+    expect(queue.searchParams.get('uri')).toBe(
+      'server://shared-id/com.plexapp.plugins.library/library/metadata/703',
+    )
+  }
+  expect(commands.map((c) => c.searchParams.get('offset'))).toEqual(['745000', '0'])
+  for (const command of commands) {
+    expect(command.origin + command.pathname).toBe(host + '/player/playback/playMedia')
+    expect(command.searchParams.get('key')).toBe('/library/metadata/703')
+    expect(command.searchParams.get('token')).toBe('transient-test')
+    expect(command.searchParams.get('containerKey')).toBe('/playQueues/42?window=200&own=1')
+    expect(command.href).not.toContain(serverKey)
+  }
+  expect(new Set(targets)).toEqual(new Set(['den']))
+  await page.locator('#season').selectOption('0')
+  await expect(player).toBeHidden()
+  await expect(page.locator('#playControls')).toBeHidden()
 })

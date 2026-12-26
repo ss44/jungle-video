@@ -1,3 +1,4 @@
+import { remoteControls } from './remote'
 import { el } from './dom'
 import { episodes, suggestedEpisode, type Episode, type Video, type PlexMovie } from './plex'
 import type { Collection } from './collection'
@@ -16,7 +17,7 @@ function playbackProgress(video?: Video) {
   if (panel.hidden || !video) return
   const bar = el<HTMLProgressElement>('#progress progress')
   bar.hidden = !!video.offset && !video.duration
-  bar.value = video.offset ? (100 * video.offset) / video.duration : 100
+  bar.value = video.offset && video.duration ? (100 * video.offset) / video.duration : 100
   el('#progress span').textContent = video.offset
     ? timestamp(video.offset) + (video.duration ? ' of ' + timestamp(video.duration) : ' watched')
     : 'Watched'
@@ -42,6 +43,7 @@ function nativeLink(server: string, item: PlexMovie) {
 }
 
 export function setupViewing() {
+  const remote = remoteControls()
   const remembered = new WeakMap<Collection, Map<string, string>>()
   const watch = el<HTMLAnchorElement>('#watch')
   const season = el<HTMLSelectElement>('#season')
@@ -62,6 +64,7 @@ export function setupViewing() {
     watch.textContent = tv ? 'Open series in Plex Web' : 'Open in Plex Web'
     series.hidden = retry.hidden = state.hidden = true
     playbackProgress(tv ? undefined : item)
+    remote(connection, signal, tv ? undefined : item, timestamp(item.offset))
     if (!tv) return
     if (!remembered.has(collection)) remembered.set(collection, new Map())
     const history = remembered.get(collection)!
@@ -106,6 +109,7 @@ export function setupViewing() {
           (e.duration ? ' · ' + Math.round(e.duration / 60000) + ' min' : '')
         el('#episodeDetails p').textContent = e.summary
         playbackProgress(e)
+        remote(connection, signal, e, timestamp(e.offset))
         next.hidden = recommended.watched && !recommended.offset
         next.textContent = recommended.offset ? 'Continue watching' : 'Next unwatched'
         next.disabled = e.key === recommended.key

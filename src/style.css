@@ -927,3 +927,52 @@ h1 {
     z-index: 5;
   }
 }
+#remote {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff30;
+  text-align: center;
+}
+#remoteStatus {
+  font-size: 14px;
+  color: #c7d4eb;
+  line-height: 1.4;
+  text-wrap: pretty;
+  margin: 6px 0;
+}
+#findPlayer {
+  padding: 7px 12px;
+  font-size: 16px;
+  color: var(--gold);
+  border-radius: 8px;
+}
+#player {
+  width: 100%;
+  background: #1c2944;
+  color: #fff;
+  border: var(--line);
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font: 600 16px Barlow;
+}
+#playControls {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0;
+}
+#playControls button {
+  flex: 1;
+  min-height: 44px;
+  background: #25395b;
+  color: white;
+  border-radius: 10px;
+}
+#playControls #resume,
+#playControls #resume[hidden] + button {
+  background: var(--gold);
+  color: #10192d;
+}
+#playControls button:hover {
+  filter: brightness(1.15);
+}

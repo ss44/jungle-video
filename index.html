@@ -137,6 +137,15 @@
             </div>
             <a id="watch" target="_blank" rel="noopener noreferrer">Open in Plex Web</a>
             <a id="native" hidden></a>
+            <div id="remote" hidden>
+              <button id="findPlayer">Find a Plex player</button>
+              <select id="player" aria-label="Plex player" hidden></select>
+              <div id="remoteStatus" role="status"></div>
+              <div id="playControls" hidden>
+                <button id="resume"></button>
+                <button id="playFromStart"></button>
+              </div>
+            </div>
           </section>
           <button id="return">Put back</button>
         </div>

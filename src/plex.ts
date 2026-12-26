@@ -23,6 +23,7 @@ export type Server = {
   accessToken: string
   owned: boolean
   provides: string
+  playerIds: Set<string>
   connections: { uri: string; local: boolean; relay: boolean }[]
 }
 export type Section = { key: string; title: string; type: 'movie' | 'show' }
@@ -60,13 +61,14 @@ type Metadata = {
   lastViewedAt?: number
 }
 
-async function request(
+export async function request(
   url: string,
   signal: AbortSignal,
   token?: string,
   method = 'GET',
   image = false,
   timeout = 15000,
+  target?: string,
 ) {
   client ??= deviceId()
   const response = await fetch(url, {
@@ -82,6 +84,7 @@ async function request(
       'X-Plex-Product': product,
       'X-Plex-Version': '1.0',
       ...(token ? { 'X-Plex-Token': token } : {}),
+      ...(target ? { 'X-Plex-Target-Client-Identifier': target } : {}),
     },
   })
   if (!response.ok) {
@@ -120,9 +123,15 @@ export async function beginLogin(signal: AbortSignal) {
 }
 
 export async function discover(token: string, signal: AbortSignal): Promise<Server[]> {
-  const devices: Server[] = await (await request(resources, signal, token)).json()
+  const devices: Omit<Server, 'playerIds'>[] = await (await request(resources, signal, token)).json()
+  const playerIds = new Set(
+    devices
+      .filter((d) => d.owned && d.provides?.split(',').includes('player'))
+      .map((d) => d.clientIdentifier),
+  )
   return devices
     .filter((s) => s.provides?.split(',').includes('server') && s.clientIdentifier && s.accessToken)
+    .map((s) => ({ ...s, playerIds }))
     .sort((a, b) => Number(b.owned) - Number(a.owned) || a.name.localeCompare(b.name))
 }
 
