@@ -1,0 +1,256 @@
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow/latin-700.css'
+import '@fontsource/yellowtail/latin-400.css'
+import './style.css'
+import {
+  createIcons,
+  Search,
+  Bookmark,
+  Maximize,
+  Minimize,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Rotate3d,
+  Mouse,
+  Move,
+} from 'lucide'
+import * as T from 'three'
+import { loadCovers } from './art'
+import { catalog } from './catalog'
+import { createStore } from './store'
+import { el, setupLibrary } from './library'
+
+const icons = {
+  Search,
+  Bookmark,
+  Maximize,
+  Minimize,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Rotate3d,
+  Mouse,
+  Move,
+}
+createIcons({ icons })
+const canvas = el<HTMLCanvasElement>('#world')
+const fullscreen = el('#screen')
+fullscreen.hidden = !document.fullscreenEnabled
+fullscreen.onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+}
+document.onfullscreenchange = () => {
+  const full = !!document.fullscreenElement
+  fullscreen.title = full ? 'Exit fullscreen' : 'Enter fullscreen'
+  fullscreen.setAttribute('aria-label', fullscreen.title)
+  fullscreen.innerHTML = full ? '<i data-lucide="minimize"></i>' : '<i data-lucide="maximize"></i>'
+  createIcons({ icons })
+}
+async function start() {
+  await Promise.all(
+    ['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
+  )
+  const covers = await loadCovers()
+  const library = setupLibrary(covers)
+  const context = canvas.getContext('webgl2', {
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+  })
+  if (!context) {
+    el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
+    el('#store').classList.add('no-webgl')
+    el('.brand').onclick = () => library.browse(false)
+    library.browse(false)
+    return
+  }
+  const renderer = new T.WebGLRenderer({ canvas, context })
+  const store = createStore(covers)
+  const camera = new T.PerspectiveCamera(55, 1, 0.035, 40)
+  camera.rotation.order = 'YXZ'
+  let yaw = 0,
+    pitch = -0.088,
+    dirty = true
+  const hint = el('#hint')
+  let hover: T.Mesh | undefined
+  function resize() {
+    camera.aspect = innerWidth / innerHeight
+    camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2 * Math.atan(0.97 / camera.aspect)), 55, 80)
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)))
+    renderer.setSize(innerWidth, innerHeight, false)
+    dirty = true
+  }
+  function reset() {
+    camera.position.set(
+      0,
+      1.55,
+      Math.min(
+        5.1,
+        Math.max(3.35, 1.84 / (camera.aspect * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))),
+      ),
+    )
+    yaw = 0
+    pitch = -0.088
+    dirty = true
+    highlight()
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  el('.brand').onclick = reset
+  const keys = new Set<string>(),
+    joy = new T.Vector2()
+  let down: { id: number; x: number; y: number; px: number; py: number; moved: boolean } | undefined
+  function updateCamera() {
+    pitch = T.MathUtils.clamp(pitch, -1.27, 1.15)
+    camera.rotation.set(pitch, yaw, 0)
+    camera.updateMatrixWorld()
+  }
+  function pick(x: number, y: number) {
+    updateCamera()
+    return store.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
+  }
+  function highlight(tape?: T.Mesh, x = 0, y = 0) {
+    if (tape !== hover) {
+      hover = tape
+      store.highlightTape(tape)
+      dirty = true
+    }
+    hint.hidden = !tape
+    canvas.style.cursor = tape ? 'pointer' : down ? 'grabbing' : 'grab'
+    if (tape) {
+      hint.textContent = catalog[tape.userData.id].title
+      hint.style.left = Math.min(x + 16, innerWidth - hint.offsetWidth - 8) + 'px'
+      hint.style.top = Math.min(y + 16, innerHeight - hint.offsetHeight - 8) + 'px'
+    }
+  }
+  canvas.onpointerdown = (e) => {
+    if (down || e.button !== 0) return
+    canvas.setPointerCapture(e.pointerId)
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, moved: false }
+    highlight()
+  }
+  canvas.onpointermove = (e) => {
+    const x = e.clientX,
+      y = e.clientY
+    if (!down) {
+      if (e.pointerType === 'mouse') highlight(pick(x, y), x, y)
+      return
+    }
+    if (e.pointerId !== down.id) return
+    if (Math.hypot(x - down.x, y - down.y) > 5) down.moved = true
+    if (!down.moved) return
+    yaw += (x - down.px) * 0.0045
+    pitch += (y - down.py) * 0.0037
+    dirty = true
+    down.px = x
+    down.py = y
+  }
+  let tapped = false
+  canvas.onpointerup = (e) => {
+    if (!down || e.pointerId !== down.id) return
+    tapped = !down.moved
+    down = undefined
+    highlight()
+  }
+  // Wait for the browser's click so a touch's compatibility click cannot
+  // fall through onto the newly opened case.
+  canvas.onclick = (e) => {
+    if (!tapped) return
+    tapped = false
+    const hit = pick(e.clientX, e.clientY)
+    if (hit) library.openTape(hit.userData.id)
+  }
+  canvas.onpointercancel = () => {
+    down = undefined
+    highlight()
+  }
+  canvas.onpointerleave = () => highlight()
+  const stick = el('#stick')
+  function joystick(e: PointerEvent) {
+    const r = stick.getBoundingClientRect()
+    joy
+      .set((e.clientX - r.left - r.width / 2) / 33, (e.clientY - r.top - r.height / 2) / 33)
+      .clampLength(0, 1)
+    el('#stick div').style.transform = 'translate(' + joy.x * 30 + 'px,' + joy.y * 30 + 'px)'
+  }
+  function release() {
+    joy.set(0, 0)
+    el('#stick div').style.transform = ''
+  }
+  stick.onpointerdown = (e) => {
+    stick.setPointerCapture(e.pointerId)
+    joystick(e)
+  }
+  stick.onpointermove = (e) => {
+    if (stick.hasPointerCapture(e.pointerId)) joystick(e)
+  }
+  stick.onlostpointercapture = release
+  window.addEventListener('keydown', (e) => {
+    if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
+    const k = e.key.toLowerCase()
+    if (k === '/') {
+      e.preventDefault()
+      library.browse(false)
+      return
+    }
+    if (k === 'enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) {
+      const hit = pick(innerWidth / 2, innerHeight / 2)
+      if (hit) library.openTape(hit.userData.id)
+      return
+    }
+    if (k === 'home') reset()
+    keys.add(k)
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
+  window.addEventListener('blur', () => {
+    keys.clear()
+    release()
+    down = undefined
+    highlight()
+  })
+  const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
+  let last = 0
+  function frame(t: number) {
+    const dt = Math.min(0.06, (t - last) / 1000)
+    last = t
+    if (library.active() && (hover || keys.size || joy.lengthSq())) {
+      keys.clear()
+      release()
+      highlight()
+    }
+    const dx = axis('d', 'a') + joy.x,
+      dz = axis('s', 'w') + joy.y
+    const turn = axis('arrowleft', 'arrowright'),
+      tilt = axis('arrowup', 'arrowdown')
+    if (dx || dz || turn || tilt) {
+      highlight()
+      dirty = true
+      yaw += turn * 1.9 * dt
+      pitch += tilt * 1.4 * dt
+      const distance = (dt * 2.15) / Math.max(1, Math.hypot(dx, dz))
+      store.move(
+        camera.position,
+        (dx * Math.cos(yaw) + dz * Math.sin(yaw)) * distance,
+        (dz * Math.cos(yaw) - dx * Math.sin(yaw)) * distance,
+      )
+    }
+    if (dirty) {
+      updateCamera()
+      renderer.render(store.scene, camera)
+      dirty = false
+    }
+    requestAnimationFrame(frame)
+  }
+  reset()
+  frame(0)
+  el('#loading').hidden = true
+}
+start().catch((error) => {
+  console.error(error)
+  el('#loading p').textContent = 'Couldn’t open the store. Reload to try again.'
+})

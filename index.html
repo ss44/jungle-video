@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1229" />
+    <title>Aisle 95 · Video Store</title>
+    <link rel="icon" href="/src/assets/mark.svg?inline" />
+  </head>
+  <body>
+    <main id="store">
+      <canvas
+        id="world"
+        tabindex="0"
+        aria-label="Video store. Use WASD to move, arrow keys to look, Enter to pick up the centered tape, or search to browse all movies."
+      ></canvas>
+      <div class="shade"></div>
+      <header>
+        <button class="brand" aria-label="Return to New Releases" title="Return to New Releases">
+          <img src="/src/assets/mark.svg?inline" alt="" />AISLE<span>95</span>
+        </button>
+        <nav>
+          <button id="search" aria-label="Search tapes" title="Search tapes (/)">
+            <i data-lucide="search"></i>
+          </button>
+          <button id="list"><i data-lucide="bookmark"></i>My List<span id="count"></span></button>
+          <button id="screen" aria-label="Enter fullscreen" title="Enter fullscreen">
+            <i data-lucide="maximize"></i>
+          </button>
+        </nav>
+      </header>
+      <div id="hint" hidden></div>
+      <div id="controls">
+        <span
+          ><b class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></b
+          >Move</span
+        >
+        <span><i data-lucide="move"></i>Drag to look</span>
+        <span><i data-lucide="mouse"></i>Click to pick up</span>
+      </div>
+      <div id="touchControls">
+        <div id="stick" aria-label="Move"><div></div></div>
+        <span>Drag to look · Tap a tape</span>
+      </div>
+      <div id="loading">
+        <div class="brand"><img src="/src/assets/mark.svg?inline" alt="" />AISLE<span>95</span></div>
+        <p>Opening the store…</p>
+      </div>
+    </main>
+    <dialog id="library">
+      <div class="top">
+        <h1>Search tapes</h1>
+        <button class="close" aria-label="Close library"><i data-lucide="x"></i></button>
+      </div>
+      <label id="field"
+        ><i data-lucide="search"></i
+        ><input
+          type="search"
+          autocomplete="off"
+          placeholder="Search by title or genre"
+          aria-label="Search by title or genre"
+      /></label>
+      <div id="results"></div>
+    </dialog>
+    <dialog id="inspect" aria-label="Tape details">
+      <div class="detail">
+        <button class="close" aria-label="Put back" title="Put back (Esc)">
+          <i data-lucide="x"></i>
+        </button>
+        <div class="stage">
+          <button id="prev" aria-label="Previous tape"><i data-lucide="chevron-left"></i></button>
+          <button id="case" aria-label="Flip case">
+            <span class="face front"></span>
+            <span class="edge"></span>
+            <span class="face back">
+              <span class="band">AISLE 95 &nbsp; / &nbsp; HOME VIDEO</span>
+              <strong></strong><span class="spec"></span><span class="synopsis"></span>
+              <span class="barcode"></span><span class="rental">VHS &nbsp; • &nbsp; PLEASE REWIND</span>
+            </span>
+          </button>
+          <button id="next" aria-label="Next tape"><i data-lucide="chevron-right"></i></button>
+        </div>
+        <h1></h1>
+        <div class="meta"></div>
+        <div class="actions">
+          <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
+          ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
+        </div>
+        <button id="return">Put back</button>
+      </div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

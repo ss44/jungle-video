@@ -1,0 +1,28 @@
+{
+  "name": "aisle-95",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^6.0.0",
+    "@fontsource/barlow": "^6.0.0",
+    "@fontsource/yellowtail": "^6.0.0",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/three": "^0.188.0",
+    "prettier": "^3.10.3",
+    "rollup": "^4.71.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
