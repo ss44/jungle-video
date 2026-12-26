@@ -450,7 +450,6 @@ h1 {
   #count,
   #controls,
   #screen,
-  #viewMode,
   #plex svg {
     display: none;
   }
@@ -1343,14 +1342,7 @@ h1 {
   background: #26375a;
 }
 .no-webgl #teleport,
-.no-webgl #askClerk,
-.catalog-mode #world,
-.catalog-mode #teleport,
-.catalog-mode #askClerk,
-.catalog-mode #people,
-.catalog-mode #controls,
-.catalog-mode #touchControls,
-.catalog-mode #aisles {
+.no-webgl #askClerk {
   display: none;
 }
 #travel {
@@ -1481,42 +1473,6 @@ h1 {
   font-size: 14px;
   color: #cfd9ee;
   line-height: 1.45;
-}
-#diagSummary,
-.legal-note {
-  margin: 0;
-  font-size: 13px;
-  color: #c3cfe4;
-  line-height: 1.45;
-}
-.diag-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-#copyDiag,
-#clearDiag {
-  background: #192745;
-  border: var(--line);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 14px;
-}
-#copyDiag {
-  color: var(--gold);
-}
-#diagReport {
-  margin: 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: #060c1b;
-  border: var(--line);
-  color: #dce7ff;
-  font-size: 12px;
-  max-height: 180px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 body.large-labels {
   font-size: 19px;

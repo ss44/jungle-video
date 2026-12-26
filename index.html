@@ -26,14 +26,6 @@
           </button>
           <button id="list"><i data-lucide="bookmark"></i>My List<span id="count"></span></button>
           <button
-            id="viewMode"
-            aria-label="Switch to catalog view"
-            aria-pressed="false"
-            title="Switch to non-3D catalog view"
-          >
-            <i data-lucide="layout-grid"></i>
-          </button>
-          <button
             id="openSettings"
             aria-label="Accessibility, sound and settings"
             title="Settings &amp; accessibility"
@@ -116,10 +108,6 @@
         <section aria-label="View and motion settings">
           <h2>View &amp; Motion</h2>
           <label class="opt-in-row">
-            <input type="checkbox" id="settingCatalogMode" />
-            <span>Catalog-only mode (pause 3D store)</span>
-          </label>
-          <label class="opt-in-row">
             <input type="checkbox" id="settingShoppers" />
             <span>Show roaming shoppers</span>
           </label>
@@ -170,28 +158,10 @@
               X searches, Y opens Teleport map.
             </li>
             <li>
-              <strong>No walking needed:</strong> Enable Catalog-only mode or press / anytime to browse,
-              inspect, and launch Plex without 3D movement.
+              <strong>Quick search:</strong> Press / anytime to search across libraries, inspect tapes,
+              or jump straight to a shelf.
             </li>
           </ul>
-        </section>
-        <section aria-label="Diagnostics and privacy">
-          <h2>Diagnostics &amp; Privacy</h2>
-          <label class="opt-in-row">
-            <input type="checkbox" id="settingPerf" />
-            <span>Opt in to local performance measurements (never sent automatically)</span>
-          </label>
-          <p id="diagSummary" role="status">No connection or import issues recorded.</p>
-          <div class="diag-actions">
-            <button type="button" id="copyDiag">Copy privacy-safe report</button>
-            <button type="button" id="clearDiag">Clear diagnostics</button>
-          </div>
-          <pre id="diagReport" hidden></pre>
-          <p class="legal-note">
-            Aisle 95 is an independent project and is not affiliated with or endorsed by Plex, Inc.
-            Diagnostic reports exclude Plex tokens, server names, IP addresses, machine IDs, and library
-            titles.
-          </p>
         </section>
       </div>
     </dialog>

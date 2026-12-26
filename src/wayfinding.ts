@@ -161,7 +161,7 @@ export function guide(plan: Plan) {
       c.strokeRect(2.4 * unit, 0.7 * unit, 4.1 * unit, 2.35 * unit)
     }
     c.restore()
-    // A carpet runner links the entrances via the open crossing in front of Shelf A.
+    // A carpet runner links the entrances via the open crossing in front of the center rack.
     const crossing = 3.35 * unit
     for (const { x, z, aisle } of plan.exits) {
       const lane = z ? 2.5 * unit : (x * w) / 2
@@ -194,12 +194,12 @@ export function guide(plan: Plan) {
       c.translate(0, unit * (i === 0 ? 0.85 : 1.08))
       c.textAlign = 'center'
       c.fillStyle = accent
-      c.fillRect(-50, -14, 100, 28)
-      label(c, plan.demo ? rack.label : 'Shelf ' + rack.code, 0, 0, 20, night, 90)
+      c.fillRect(-62, -14, 124, 28)
+      label(c, plan.demo ? rack.label : rack.category || rack.label, 0, 0, 20, night, 112)
       for (const side of [-1, 1]) {
         for (let j = 0; j < 3; j++) {
           c.fillStyle = [accent, '#ff812d', '#fe4251'][j]!
-          c.fillRect(55 * side, j * 9 - 12, side * (42 - j * 6), 6)
+          c.fillRect(67 * side, j * 9 - 12, side * (36 - j * 6), 6)
         }
       }
       c.restore()

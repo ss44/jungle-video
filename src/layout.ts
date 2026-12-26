@@ -1,13 +1,4 @@
-import {
-  depth,
-  fixtures,
-  spacing,
-  alphabetical,
-  categorySummary,
-  range,
-  shelfNames,
-  type Floor,
-} from './floor'
+import { depth, fixtures, spacing, alphabetical, categorySummary, range, type Floor } from './floor'
 import type { Collection } from './collection'
 import { catalog } from './catalog'
 
@@ -289,13 +280,14 @@ export function floorPlan(
   racks.forEach((rack, i) => {
     const cases = items.filter((item) => floor.locate(item.id).shelf === i)
     if (!cases.length) return
-    const name = shelfNames[i] ?? `Shelf ${String.fromCharCode(65 + i)}`
+    const category = categorySummary(cases)
+    const detail = range(cases)
     destinations.push({
       ...rack,
-      code: name.at(-1) ?? String(i + 1),
-      label: name,
-      category: categorySummary(cases),
-      detail: range(cases),
+      code: String(i + 1),
+      label: category || detail || 'Aisle ' + (index + 1),
+      category,
+      detail,
     })
   })
   const exits = [index - 1, index + 1]

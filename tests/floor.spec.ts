@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test'
+import * as T from 'three'
+import { hasPairedBack, stockConcessionSlot } from '../src/concessions'
 import {
   Floor,
   categoryDestinations,
   categorySummary,
+  findGenreSpot,
   fixtures,
   mediaLabel,
+  randomGenreSpot,
   spacing,
 } from '../src/floor'
 import {
@@ -96,7 +100,8 @@ test('generated rooms form a stable path with reciprocal exits and matching shel
   for (const [i, room] of layout.rooms.entries()) {
     expect(layout.at(room.x, room.z)).toBe(i)
     const plan = floorPlan(layout, i, floor)
-    expect(plan.racks.map((r) => r.label)).toEqual(['Shelf A', 'Shelf B', 'Shelf C'])
+    expect(plan.racks.map((r) => r.code)).toEqual(['1', '2', '3'])
+    for (const rack of plan.racks) expect(rack.label).not.toMatch(/^Shelf [A-C]/)
     expect(plan.exits).toHaveLength(i === 0 || i === floor.count - 1 ? 1 : 2)
     for (const { x, z, aisle } of plan.exits) {
       expect(Math.abs(x) + Math.abs(z)).toBe(1)
@@ -226,6 +231,79 @@ test('selectPopularPosters picks from higher-popularity movies and randomly sort
   expect(backfilled).toHaveLength(5)
   expect(new Set(backfilled).size).toBe(5)
   expect(backfilled).toEqual(expect.arrayContaining([2, 5]))
+})
+
+test('randomGenreSpot picks across distinct genres and stays deterministic for single-genre libraries', () => {
+  const single = new Floor('movie')
+  single.stock(
+    Array.from({ length: 60 }, (_, i) => ({
+      key: String(i),
+      title: 'Action ' + i,
+      genre: 'Action',
+      type: 'movie',
+      id: -1,
+    })) as PlexMovie[],
+  )
+  expect(randomGenreSpot(single, () => 0.99)).toEqual({ genre: 'Action', aisle: 0, shelf: 0 })
+
+  const multi = new Floor('movie')
+  const genres = ['Action', 'Comedy', 'Horror', 'Sci-Fi']
+  multi.stock(
+    genres.flatMap((genre, g) =>
+      Array.from({ length: 48 }, (_, i) => ({
+        key: `${g}-${i}`,
+        title: `${genre} ${i}`,
+        genre,
+        type: 'movie',
+        id: -1,
+      })),
+    ) as PlexMovie[],
+  )
+  const seen = new Set<string>()
+  for (const roll of [0.05, 0.3, 0.6, 0.9]) {
+    const spot = randomGenreSpot(multi, () => roll)
+    expect(spot).toBeDefined()
+    seen.add(spot!.genre)
+  }
+  expect(seen.size).toBe(4)
+  expect(findGenreSpot(multi, 'Horror')).toEqual({ genre: 'Horror', aisle: 2, shelf: 0 })
+})
+
+test('hasPairedBack identifies back-to-back gondolas and stockConcessionSlot populates open shelves', () => {
+  expect(hasPairedBack(plexFloorplans.island[0], plexFloorplans.island, 0.74)).toBe(true)
+  expect(hasPairedBack(plexFloorplans.island[1], plexFloorplans.island, 0.74)).toBe(true)
+  expect(hasPairedBack(plexFloorplans.island[2], plexFloorplans.island, 0.74)).toBe(false)
+  for (const rack of plexFloorplans.gallery) {
+    expect(hasPairedBack(rack, plexFloorplans.gallery, 0.74)).toBe(false)
+  }
+  expect(hasPairedBack(demoFloorplans.gondola[0]!, demoFloorplans.gondola, 0.91)).toBe(true)
+  expect(hasPairedBack(demoFloorplans.gondola[1]!, demoFloorplans.gondola, 0.91)).toBe(true)
+  expect(hasPairedBack(demoFloorplans.gondola[3]!, demoFloorplans.gondola, 0.91)).toBe(false)
+
+  const geo = new T.BoxGeometry()
+  const mat = new T.MeshBasicMaterial()
+  const makeBox = (g: T.Group, x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const m = new T.Mesh(geo, mat)
+    m.position.set(x, y, z)
+    m.scale.set(w, h, d)
+    g.add(m)
+    return m
+  }
+  for (const detailed of [false, true]) {
+    for (let seed = 0; seed < 4; seed++) {
+      const g = new T.Group()
+      stockConcessionSlot(makeBox, g, 0, 0.314, 0.325, 1, seed, detailed)
+      expect(g.children.length).toBeGreaterThanOrEqual(2)
+      for (const child of g.children) {
+        expect(child.position.y).toBeGreaterThan(0.314)
+        expect(child.position.y + child.scale.y / 2).toBeLessThan(0.314 + 0.65)
+        expect(child.position.z - child.scale.z / 2).toBeGreaterThan(0.035)
+        expect(child.position.z + child.scale.z / 2).toBeLessThan(0.37)
+      }
+    }
+  }
+  geo.dispose()
+  mat.dispose()
 })
 
 test('categoryDestinations returns one entry per category pointing to its starting aisle and shelf', () => {
