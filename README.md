@@ -2,7 +2,7 @@
 
 _Your Plex library, back on tape._
 
-[Enter Aisle 95](https://aisle-95.publicwalrus128.chatgpt.site) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml)
+[Enter Aisle 95](https://aisle95.netlify.app/) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/aisle-95/actions/workflows/start-phase.yml)
 
 Walk through a ’90s video rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. The demo has 12 fictional movies with original cover artwork.
 
@@ -61,6 +61,6 @@ Set `CHROMIUM_PATH` to use an existing Chromium installation. Browser tests cove
 
 ## Releases and next phases
 
-**Verify prototype** builds the app, runs the Chromium suite and validates the phase definitions on pushes to main and pull requests. The public site is a separate deployment of the built HTML file. A Git push alone does not change the live site.
+**Verify prototype** builds the app, runs the Chromium suite and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build` and the publish directory is `dist`.
 
 **Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).
