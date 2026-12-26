@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { test, expect } from '@playwright/test'
+import { openCatalog } from './catalog'
 import { localHost } from '../src/plex'
 import { timestamp } from '../src/viewing'
 import { devices, mock, start } from './plex-mock'
@@ -70,8 +71,7 @@ test('built CSP header enforces without console errors or violations', async ({ 
     }),
   )
   await page.goto(start)
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
-  await page.keyboard.press('/')
+  await openCatalog(page)
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect')).toBeVisible()

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openCatalog } from './catalog'
 import { devices, host, mock } from './plex-mock'
 
 test('reliability: handles server outage, changing permissions, and inaccessible artwork cleanly', async ({
@@ -66,7 +67,7 @@ test('reliability: handles server outage, changing permissions, and inaccessible
   await expect(page.locator('#catalogStatus')).toHaveText('2 titles')
 
   // Inspect tape so poster loader attempts inaccessible artwork and falls back cleanly.
-  await page.locator('#search').click()
+  await openCatalog(page)
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText(privateTitle)
   await page.locator('#return').click()

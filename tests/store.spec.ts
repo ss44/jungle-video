@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openCatalog } from './catalog'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -29,8 +30,8 @@ test('pick up a tape, read it, save it, and retrieve it after a reload', async (
 })
 
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
-  await openStore(page)
-  await page.keyboard.press('/')
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await openCatalog(page)
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.getByRole('searchbox').fill('horror')
   await expect(page.locator('#results button')).toHaveCount(2)
