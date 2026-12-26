@@ -8,20 +8,33 @@ Walk through a ’90s video rental store, pick up a VHS case, and flip it over t
 
 ![The New Releases display between the Action and Comedy shelves](docs/store.png)
 
-## Phase 1
+## Using the store
 
 1. Choose **Sign in with Plex** and then **Continue to Plex**. The Plex sign-in page opens in another tab.
 2. Approve Aisle 95 on Plex and return to the original tab. Leave it open while you sign in.
 3. Choose an owned or shared server and a movie or TV library. No server address or personal API key is required.
 4. Browse 48 titles per aisle or search the entire selected library by title, year or genre. The wall sign shows your server name. The central rack shows the library name.
-5. Choose **Open in Plex** to visit the selected item in Plex Web. You may need to sign in there. Play from the item page. Native app launch, automatic playback, individual episode selection and queues are future work.
-6. Select the server name to change servers, change libraries or sign out of Aisle 95.
+5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same library remembers the episode you picked.
+6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and tape. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
+7. Select the server name to change servers, change libraries or sign out of Aisle 95.
 
 The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
 
+## Play on another device
+
+This Phase 2 feature is experimental. Open a Plex player signed in to your account and select **Find a Plex player** on a movie or episode. Choose a trusted device. Only linked players reported by the selected server with playback, timeline and queue support appear. Aisle 95 checks for a response before offering playback.
+
+**Play now**, **Resume** or **Start over** requests a new queue on the selected device and can interrupt existing playback. Resume uses the position Plex reported when the library or episode list loaded. A sent request does not guarantee playback. If a player is missing or playback fails, check the device, account permissions and remote playback restrictions, or open Plex Web.
+
+See the [Phase 2 test plan](docs/phase-2-validation.md) for the remaining live checks.
+
 ## Privacy and connectivity
 
-The public URL serves a static build. Each visitor authorizes their own account. The browser follows the [Plex PIN flow and server discovery protocol](https://developer.plex.tv/pms/). It sends account credentials only to Plex and uses the selected server’s access token for metadata and artwork. Access tokens stay in memory. A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
+The public URL serves a static build. Each visitor authorizes their own account. The browser follows the [Plex PIN flow and server discovery protocol](https://developer.plex.tv/pms/). It sends account credentials only to Plex and uses the selected server’s access token for metadata, artwork and playback commands. Aisle 95 keeps account and server tokens in memory and sends them in request headers.
+
+Remote playback requests a [temporary token from the selected server](https://developer.plex.tv/pms/). It grants the player your access to that server for up to 48 hours. The [Plex Companion command](https://github.com/plexinc/plex-media-player/wiki/Remote-control-API) carries this token in an HTTPS request URL, which can appear in server or proxy logs. Only use players you trust. Never share network captures or command URLs.
+
+A device identifier and demo favorites can persist locally. Plex favorites in **My List** are local to the selected library for the current tab session.
 
 Reload or sign out to end the local session. This does not sign you out of Plex Web or revoke the app in Plex’s authorized devices. Share the store URL, never a temporary Plex approval link.
 
@@ -53,14 +66,15 @@ For a portable build, run `npm run build`. The generated `dist/index.html` inclu
 
 ```sh
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm test
+AISLE_WEBKIT=1 npm test
 ```
 
 Set `CHROMIUM_PATH` to use an existing Chromium installation. Browser tests cover desktop, touch, reduced motion, WebGL fallback and simulated Plex responses. No CI secrets or real accounts are needed. Testing an approved account on real servers remains a manual validation step.
 
 ## Releases and next phases
 
-**Verify prototype** builds the app, runs the Chromium suite and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build` and the publish directory is `dist`.
+**Verify prototype** builds the app, runs the Chromium suite, checks mobile links in WebKit and validates the phase definitions on pushes to main and pull requests. Netlify hosts [the public store](https://aisle95.netlify.app/). The build command is `npm run build` and the publish directory is `dist`.
 
 **Start a future phase** is a manual action. Choose a phase from 2 through 6 to create or reopen the link to its existing tracker. Check **Preview** to review the plan without writing an issue. See the [phase tasks and acceptance criteria](docs/roadmap.md).

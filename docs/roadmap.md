@@ -6,13 +6,13 @@ Phase 1 is the hosted prototype. Sign in to discover owned and shared Plex serve
 
 ## Phase 2 — Playback and TV navigation
 
-Make picking a tape lead to a reliable viewing experience.
+The [Phase 2 tracker](https://github.com/ss44/aisle-95/issues/1) stays open for [live validation](https://github.com/ss44/aisle-95/blob/main/docs/phase-2-validation.md). Automated checks use simulated Plex responses.
 
 - [ ] Test an approved Plex account on owned, shared, remote, local and relay connections. Record browser and client versions without tokens, server names or private titles.
-- [ ] Add a season and episode picker, special episodes, progress indicators, and next unwatched episode selection.
+- [x] Add a season and episode picker, special episodes, progress indicators, and next unwatched episode selection.
 - [ ] Validate supported native Plex links and Plex Web routes on iOS, Android and desktop. Keep a working web fallback when the app is missing.
-- [ ] Prototype a user-initiated play queue and resume action on supported clients. Explain client selection, access failures and playback restrictions.
-- [ ] Preserve the selected server, shelf and tape when returning to the store during a session.
+- [x] Prototype a user-initiated play queue and resume action on supported clients. Explain client selection, access failures and playback restrictions.
+- [x] Preserve the selected server, shelf and tape when returning to the store during a session.
 
 **Acceptance** A user can open the correct movie or individual episode from either an owned or a shared server. Playback controls only appear for capabilities demonstrated on that client.
 
