@@ -42,9 +42,10 @@ export type Episode = Video & {
   summary: string
   lastViewed: number
 }
-export type PlexMovie = Movie & Video & { type: Section['type']; thumb?: string }
+export type PlexMovie = Movie & Video & { type: Section['type']; thumb?: string; edition?: string }
 type Container = { Directory?: Section[]; Metadata?: Metadata[]; totalSize?: number; offset?: number }
 type Metadata = {
+  editionTitle?: string
   ratingKey: string
   title: string
   year?: number
@@ -390,6 +391,7 @@ function movie(m: Metadata, index: number, connection: Connection, section: Sect
           : '',
     summary: m.summary || 'No synopsis available.',
     thumb: m.thumb,
+    edition: m.editionTitle,
   }
 }
 
@@ -410,82 +412,44 @@ async function* pages(connection: Connection, path: string, signal: AbortSignal)
     )
     const container: Container = (await response.json()).MediaContainer
     const rows = container.Metadata ?? []
-    if (!rows.length) break
-    const before = seen.size
-    for (const row of rows) {
-      if (!/^\d+$/.test(String(row.ratingKey)) || seen.has(String(row.ratingKey))) continue
-      seen.add(String(row.ratingKey))
-      yield { row, total: container.totalSize }
+    signal.throwIfAborted()
+    if (!rows.length) {
+      if (offset < (container.totalSize ?? 0))
+        throw new PlexError('The server returned an incomplete library.')
+      break
     }
+    const batch = rows.filter((row) => {
+      const key = String(row.ratingKey)
+      if (!/^\d+$/.test(key) || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    if (!batch.length)
+      throw new PlexError('The server repeated a page. Refresh this library to continue.')
+    yield { batch, total: container.totalSize }
     offset += rows.length
     if (container.totalSize != null ? offset >= container.totalSize : rows.length < size) break
-    if (before === seen.size)
-      throw new PlexError('The server repeated a page. Refresh this library to continue.')
-  }
-}
-async function readLibrary(
-  connection: Connection,
-  section: Section,
-  signal: AbortSignal,
-  progress: (count: number, total?: number) => void,
-) {
-  const items: PlexMovie[] = []
-  const path = '/library/sections/' + section.key + '/all?sort=titleSort%3Aasc'
-  for await (const { row, total } of pages(connection, path, signal)) {
-    items.push(movie(row, items.length, connection, section))
-    if (items.length % 200 === 0 || items.length === total) progress(items.length, total)
-  }
-  return items
-}
-
-export async function readLibraries(
-  connection: Connection,
-  signal: AbortSignal,
-  progress: (section: Section, index: number, count: number, total?: number) => void,
-) {
-  const items: PlexMovie[] = []
-  const failed: string[] = []
-  const seen = new Set<string>()
-  const { sections } = connection
-  if (!sections.length) throw new PlexError('No movie or TV libraries are available on this server.')
-  for (const [index, section] of sections.entries()) {
     signal.throwIfAborted()
-    progress(section, index, 0)
-    try {
-      const rows = await readLibrary(connection, section, signal, (n, total) =>
-        progress(section, index, n, total),
-      )
-      for (const item of rows) {
-        if (seen.has(item.key)) continue
-        seen.add(item.key)
-        item.id = items.length
-        items.push(item)
-      }
-    } catch (error) {
-      signal.throwIfAborted()
-      if (sections.length === 1) throw error
-      failed.push(section.title)
-    }
   }
-  if (!items.length)
-    throw new PlexError(
-      failed.length
-        ? 'Couldn’t load the libraries. Check your access in Plex Web and retry.'
-        : 'All movie and TV libraries are empty.',
-    )
-  return { items, failed }
+}
+export async function* readLibrary(connection: Connection, section: Section, signal: AbortSignal) {
+  const path = '/library/sections/' + section.key + '/all?sort=titleSort%3Aasc'
+  for await (const { batch, total } of pages(connection, path, signal)) {
+    yield { items: batch.map((row) => movie(row, -1, connection, section)), total }
+  }
 }
 
 export async function episodes(connection: Connection, key: string, signal: AbortSignal) {
   const entries: Episode[] = []
-  for await (const { row } of pages(connection, '/library/metadata/' + key + '/allLeaves', signal)) {
-    entries.push({
-      ...video(row, connection),
-      season: Number(row.parentIndex ?? 1),
-      number: Number(row.index ?? entries.length + 1),
-      summary: row.summary || '',
-      lastViewed: Number(row.lastViewedAt) || 0,
-    })
+  for await (const { batch } of pages(connection, '/library/metadata/' + key + '/allLeaves', signal)) {
+    for (const row of batch)
+      entries.push({
+        ...video(row, connection),
+        season: Number(row.parentIndex ?? 1),
+        number: Number(row.index ?? entries.length + 1),
+        summary: row.summary || '',
+        lastViewed: Number(row.lastViewedAt) || 0,
+      })
   }
   return entries.sort((a, b) => a.season - b.season || a.number - b.number)
 }

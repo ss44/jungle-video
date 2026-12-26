@@ -35,9 +35,12 @@
       </header>
       <div id="aisles" class="pages" hidden>
         <button id="aislePrev" aria-label="Previous aisle"><i data-lucide="chevron-left"></i></button>
-        <span></span
-        ><button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
+        <button id="openDirectory" aria-label="Open aisle directory">
+          <span></span><i data-lucide="chevron-down"></i>
+        </button>
+        <button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
       </div>
+      <div id="stockStatus" role="status" hidden></div>
       <button id="people" aria-label="Show shoppers" aria-pressed="true" title="Hide shoppers">
         <i data-lucide="users-round"></i>
       </button>
@@ -94,6 +97,11 @@
           placeholder="Search by title or genre"
           aria-label="Search by title or genre"
       /></label>
+      <div id="catalogTools" hidden>
+        <select id="directory" aria-label="Aisle directory"></select>
+        <span id="catalogStatus" role="status"></span>
+        <button id="refresh">Refresh libraries</button>
+      </div>
       <p id="sessionNote" hidden>Saved in this library for this tab’s session.</p>
       <div id="gridPages" class="pages" hidden>
         <button id="gridPrev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
@@ -127,6 +135,7 @@
             <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
             ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
           </div>
+          <button id="locate" hidden></button>
           <section id="viewing" hidden aria-label="Watch options">
             <div id="series" hidden>
               <div class="episode-heading">

@@ -1,19 +1,60 @@
-import { capacity, type Collection } from './collection'
+import type { Collection } from './collection'
+import { genre, shelfNames } from './floor'
 import { saveFavorites } from './remember'
 import { el } from './dom'
 import { setupViewing } from './viewing'
-export function setupLibrary(initial: Collection) {
+const pageSize = 48
+export function setupLibrary(initial: Collection, jump?: (aisle: number, id?: number) => void) {
   let collection = initial
   const viewing = setupViewing()
   const inspect = el<HTMLDialogElement>('#inspect'),
     library = el<HTMLDialogElement>('#library')
   const input = el<HTMLInputElement>('#field input')
+  const directory = el<HTMLSelectElement>('#directory')
+  const locate = el('#locate')
+  function visit(aisle: number, id?: number) {
+    inspect.close()
+    library.close()
+    jump?.(aisle, id)
+  }
+  directory.onchange = () => {
+    if (directory.value !== '') visit(Number(directory.value))
+  }
+  const options = new Map<number, HTMLOptionElement>()
+  function updateDirectory(changed?: Set<number>) {
+    const floor = collection.floor
+    directory.hidden = !floor || !jump || !floor.count
+    if (directory.hidden || !floor) return
+    if (!changed || !directory.length) {
+      options.clear()
+      directory.replaceChildren(new Option('Aisle directory', ''))
+    }
+    const indexes = changed ? new Set([...changed].map((id) => floor.aisle(id))) : floor.revisions.keys()
+    for (const i of indexes) {
+      const items = floor.contents(i)
+      let option = options.get(i)
+      if (!items.length) {
+        option?.remove()
+        options.delete(i)
+        continue
+      }
+      if (!option) {
+        option = new Option('', String(i))
+        let after = i + 1
+        while (after < floor.count && changed && !options.has(after)) after++
+        directory.add(option, options.get(after) ?? null)
+        options.set(i, option)
+      }
+      const type = items[0].type === 'show' ? 'TV' : 'Movies'
+      option.text = `Aisle ${i + 1} · ${type} · ${genre(items)} · ${items[0].title} – ${items.at(-1)!.title}`
+    }
+  }
   let current = 0,
     onlySaved = false,
     order = collection.order,
     page = 0
   let grid: AbortController | undefined, detail: AbortController | undefined
-  const key = (id: number) => (collection.connection ? collection.items[id].key : String(id))
+  const key = (id: number) => (collection.connection ? collection.items[id]?.key : String(id))
   function updateSaved() {
     const active = collection.saved.has(key(current))
     el('#count').textContent = collection.saved.size ? String(collection.saved.size) : ''
@@ -41,7 +82,19 @@ export function setupLibrary(initial: Collection) {
     draw()
     collection.posters([id], draw, detail.signal)
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
-    el('.spec').textContent = el('.meta').textContent = [m.year, m.genre, m.rating, m.runtime]
+    locate.hidden = !collection.floor || !jump
+    if (collection.floor && jump) {
+      const { aisle, shelf, row } = collection.floor.locate(id)
+      locate.textContent = `Find on shelf · Aisle ${aisle + 1} · ${shelfNames[shelf]} · Row ${row + 1}`
+      locate.onclick = () => visit(aisle, id)
+    }
+    el('.spec').textContent = el('.meta').textContent = [
+      m.year,
+      collection.connection && collection.items[id].edition,
+      m.genre,
+      m.rating,
+      m.runtime,
+    ]
       .filter(Boolean)
       .join('  ·  ')
     el('.synopsis').textContent = m.summary
@@ -52,20 +105,38 @@ export function setupLibrary(initial: Collection) {
     updateSaved()
     if (!inspect.open) inspect.showModal()
   }
-  function renderResults() {
-    grid?.abort()
-    grid = new AbortController()
+  let displayed: number[] = []
+  let matches: number[] = []
+  function renderResults(changed?: Set<number>) {
     const results = el('#results')
-    results.replaceChildren()
     const query = input.value.trim().toLowerCase()
     const ids = collection.order.filter((id) => {
       if (onlySaved) return collection.saved.has(key(id))
+      if (!query) return true
       const m = collection.items[id]
-      return [m.title, m.year, m.genre].join(' ').toLowerCase().includes(query)
+      return [m.title, m.year, m.genre, collection.connection ? collection.items[id].edition : null]
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
     })
-    const pages = Math.ceil(ids.length / capacity)
+    const pages = Math.ceil(ids.length / pageSize)
     page = Math.max(0, Math.min(pages - 1, page))
-    const visible = ids.slice(page * capacity, (page + 1) * capacity)
+    const visible = ids.slice(page * pageSize, (page + 1) * pageSize)
+    el('#gridPages').hidden = pages <= 1
+    el('#gridPages span').textContent = page + 1 + ' / ' + pages
+    el<HTMLButtonElement>('#gridPrev').disabled = page === 0
+    el<HTMLButtonElement>('#gridNext').disabled = page === pages - 1
+    matches = ids
+    if (
+      changed &&
+      visible.length === displayed.length &&
+      visible.every((id, i) => id === displayed[i] && !changed.has(id))
+    )
+      return
+    displayed = visible
+    grid?.abort()
+    grid = new AbortController()
+    results.replaceChildren()
     const images = new Map<number, HTMLImageElement>()
     const draw = (id: number) => {
       images.get(id)!.src = collection.tape(id).cover.image.toDataURL('image/jpeg', 0.87)
@@ -77,18 +148,20 @@ export function setupLibrary(initial: Collection) {
       draw(id)
       img.alt = ''
       button.append(img, collection.items[id].title)
+      if (collection.connection) {
+        const item = collection.items[id]
+        const note = document.createElement('small')
+        note.textContent = [item.year, item.edition].filter(Boolean).join(' · ')
+        if (note.textContent) button.append(note)
+      }
       button.onclick = () => {
-        order = ids
+        order = matches
         openTape(id)
       }
       results.append(button)
     })
     collection.posters(visible, draw, grid.signal)
-    el('#gridPages').hidden = pages <= 1
-    el('#gridPages span').textContent = page + 1 + ' / ' + pages
-    el<HTMLButtonElement>('#gridPrev').disabled = page === 0
-    el<HTMLButtonElement>('#gridNext').disabled = page === pages - 1
-    library.scrollTop = 0
+    if (!changed) library.scrollTop = 0
     if (!ids.length) {
       const p = document.createElement('p')
       p.textContent = onlySaved
@@ -107,6 +180,8 @@ export function setupLibrary(initial: Collection) {
       ? 'Saved on this device for this server.'
       : 'Saved for this tab’s session.'
     el('#sessionNote').hidden = !collection.server || !list
+    el('#catalogTools').hidden = !collection.connection || list
+    updateDirectory()
     renderResults()
     library.showModal()
     if (!list) input.focus()
@@ -145,12 +220,16 @@ export function setupLibrary(initial: Collection) {
   el('#return').onclick = el('#inspect .close').onclick = () => inspect.close()
   el('#library .close').onclick = () => library.close()
   inspect.onclose = () => {
+    if (inspect.open) return
     detail?.abort()
     order = collection.order
     if (library.open && onlySaved) renderResults()
   }
   library.onclose = () => {
+    if (library.open) return
     grid?.abort()
+    options.clear()
+    directory.replaceChildren()
     el('#results').replaceChildren()
   }
   inspect.onclick = (e) => {
@@ -168,6 +247,10 @@ export function setupLibrary(initial: Collection) {
     if (e.key === 'ArrowLeft') skip(-1)
     if (e.key.toLowerCase() === 'f') toggle()
   }
+  el('#openDirectory').onclick = () => {
+    browse(false)
+    directory.focus()
+  }
   el('#search').onclick = () => browse(false)
   el('#list').onclick = () => browse(true)
   input.oninput = () => {
@@ -179,6 +262,18 @@ export function setupLibrary(initial: Collection) {
     openTape,
     browse,
     active: () => !!document.querySelector('dialog[open]'),
+    update(changed: Set<number>) {
+      if (inspect.open && changed.has(current)) {
+        if (collection.items[current]) openTape(current)
+        else inspect.close()
+      }
+      if (library.open) {
+        updateDirectory(changed)
+        renderResults(changed)
+        if (inspect.open) order = matches.includes(current) ? matches : collection.order
+      }
+      updateSaved()
+    },
     setCollection(next: Collection) {
       collection = next
       current = 0

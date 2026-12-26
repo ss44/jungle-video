@@ -57,7 +57,7 @@ function scope(connection: Connection) {
 export function cacheCatalog(connection: Connection, items: PlexMovie[]) {
   // Keep only metadata. Rebuild links and use freshly discovered server credentials on every visit.
   const rows = items.map(
-    ({ key, type, title, year, genre, rating, runtime, summary, thumb, duration, offset, watched }) => [
+    ({
       key,
       type,
       title,
@@ -70,6 +70,21 @@ export function cacheCatalog(connection: Connection, items: PlexMovie[]) {
       duration,
       offset,
       watched,
+      edition,
+    }) => [
+      key,
+      type,
+      title,
+      year,
+      genre,
+      rating,
+      runtime,
+      summary,
+      thumb,
+      duration,
+      offset,
+      watched,
+      edition,
     ],
   )
   const data = { scope: scope(connection), time: Date.now(), rows }
@@ -91,14 +106,28 @@ export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
   const items: PlexMovie[] = []
   for (const row of data.rows) {
     if (!Array.isArray(row)) return
-    const [key, type, title, year, genre, rating, runtime, summary, thumb, duration, offset, watched] =
-      row
+    const [
+      key,
+      type,
+      title,
+      year,
+      genre,
+      rating,
+      runtime,
+      summary,
+      thumb,
+      duration,
+      offset,
+      watched,
+      edition,
+    ] = row
     if (
       typeof key !== 'string' ||
       !/^\d+$/.test(key) ||
       (type !== 'movie' && type !== 'show') ||
       ![title, year, genre, rating, runtime, summary].every((v) => typeof v === 'string') ||
       (thumb != null && typeof thumb !== 'string') ||
+      (edition != null && typeof edition !== 'string') ||
       !Number.isFinite(duration) ||
       !Number.isFinite(offset) ||
       typeof watched !== 'boolean'
@@ -118,6 +147,7 @@ export function cachedCatalog(connection: Connection): PlexMovie[] | undefined {
       duration,
       offset,
       watched,
+      edition: edition ?? undefined,
       url: webLink(connection.server.clientIdentifier, key),
     })
   }

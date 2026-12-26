@@ -6,15 +6,27 @@ import {
   serverRoutes,
   discover,
   connect,
-  readLibraries,
+  readLibrary,
+  type PlexMovie,
   PlexError,
   type Server,
   type Connection,
 } from './plex'
-import { plexCollection, type Collection } from './collection'
-import { cacheCatalog, cachedCatalog, favorites, forget, remember, remembered } from './remember'
+import { plexCollection } from './collection'
+import {
+  cacheCatalog,
+  cachedCatalog,
+  favorites,
+  saveFavorites,
+  forget,
+  remember,
+  remembered,
+} from './remember'
 
-export function setupAccount(enter: (collection: Collection) => void) {
+export function setupAccount(
+  enter: (collection: ReturnType<typeof plexCollection>) => void,
+  update: (changed: Set<number>) => void,
+) {
   const panel = el<HTMLDialogElement>('#account')
   const status = el('#accountStatus')
   const progress = el<HTMLProgressElement>('#accountProgress')
@@ -28,6 +40,16 @@ export function setupAccount(enter: (collection: Collection) => void) {
     savedServer: string | undefined,
     keep = false
   let operation = new AbortController()
+  let importing: AbortController | undefined
+  const locations = new Map<string, Map<string, number>>()
+  const refresh = el<HTMLButtonElement>('#refresh')
+  const stock = el('#stockStatus')
+  function report(message: string, busy: boolean, incomplete = false) {
+    refresh.disabled = busy
+    el('#catalogStatus').textContent = stock.textContent = message
+    stock.setAttribute('aria-busy', String(busy))
+    stock.hidden = !busy && !incomplete
+  }
   const lists = new Map<string, Set<string>>()
   function action(text: string, run: () => void, description?: string) {
     const button = document.createElement('button')
@@ -161,47 +183,124 @@ export function setupAccount(enter: (collection: Collection) => void) {
   }
   async function load(connection: Connection, signal: AbortSignal, restore: boolean) {
     const { server, sections } = connection
+    if (!sections.length) throw new PlexError('No movie or TV libraries are available on this server.')
     const key = server.clientIdentifier
-    el('#account h1').textContent = 'Stocking the shelves'
-    status.textContent = 'Opening your catalog…'
-    const cached = restore && keep ? cachedCatalog(connection) : undefined
-    const { items, failed } = cached
-      ? { items: cached, failed: [] }
-      : await readLibraries(connection, signal, (section, index, count, total) => {
-          if (signal.aborted) return
-          status.textContent =
-            'Library ' +
-            (index + 1) +
-            ' of ' +
-            sections.length +
-            ' · ' +
-            section.title +
-            ' — ' +
-            count.toLocaleString() +
-            (total ? ' of ' + total.toLocaleString() : '') +
-            ' titles'
-          progress.max = sections.length
-          progress.value = index + (total ? Math.min(1, count / total) : 0)
-        })
-    signal.throwIfAborted()
-    progress.max = 1
-    progress.value = 1
-    status.textContent = 'Shelving ' + items.length.toLocaleString() + ' titles…'
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    signal.throwIfAborted()
-    savedServer = key
     if (!lists.has(key)) lists.set(key, keep ? favorites(key) : new Set())
-    if (keep && !remember({ token, server: key })) {
-      keep = false
-      warn('Your browser couldn’t save this session. You can still browse this tab.')
+    if (!locations.has(key)) locations.set(key, new Map())
+    if (importing) {
+      importing.abort()
+      report('Import incomplete. Open search to refresh.', false, true)
     }
-    if (failed.length) warn('Couldn’t load ' + failed.join(', ') + '. Choose the server again to retry.')
-    else if (!cached && keep && !cacheCatalog(connection, items))
-      warn('Your catalog is too large to save. It will reload from Plex next time.')
-    el('#plex span').textContent = server.name
-    el('#plex').title = 'Refresh libraries or change Plex server'
-    enter(plexCollection(connection, items, lists.get(key)!, keep))
-    panel.close()
+    const next = plexCollection(connection, locations.get(key)!, lists.get(key)!, keep)
+    let entered = false
+    function apply(items: PlexMovie[]) {
+      const changed = next.floor.stock(items)
+      if (!entered) {
+        // Keep the scan alive when the first batch closes the sign-in dialog.
+        importing = operation
+        operation = new AbortController()
+        entered = true
+        if (keep && !remember({ token, server: key })) {
+          next.remember = keep = false
+          warn('Your browser couldn’t save this session. You can still browse this tab.')
+        }
+        el('#plex span').textContent = server.name
+        el('#plex').title = 'Refresh libraries or change Plex server'
+        refresh.onclick = () => {
+          importing?.abort()
+          importing = new AbortController()
+          notice.hidden = true
+          void scan(importing.signal)
+        }
+        panel.close()
+        enter(next)
+      } else if (changed.size) {
+        next.invalidate(changed)
+        update(changed)
+      }
+    }
+
+    async function scan(active: AbortSignal, cached?: PlexMovie[]) {
+      const seen = new Set<string>()
+      const failed: string[] = []
+      function batch(items: PlexMovie[]) {
+        for (const item of items) seen.add(item.key)
+        apply(items)
+      }
+      try {
+        if (cached) batch(cached)
+        else
+          for (const [index, section] of sections.entries()) {
+            active.throwIfAborted()
+            let count = 0
+            function loading(total?: number) {
+              const message =
+                'Library ' +
+                (index + 1) +
+                ' of ' +
+                sections.length +
+                ' · ' +
+                section.title +
+                ' — ' +
+                count.toLocaleString() +
+                (total ? ' of ' + total.toLocaleString() : '') +
+                ' titles'
+              if (entered) report(message, true)
+              else status.textContent = message
+            }
+            loading()
+            try {
+              for await (const { items, total } of readLibrary(connection, section, active)) {
+                active.throwIfAborted()
+                count += items.length
+                batch(items)
+                loading(total)
+              }
+            } catch (error) {
+              active.throwIfAborted()
+              if (!entered && sections.length === 1) throw error
+              failed.push(section.title)
+            }
+          }
+        active.throwIfAborted()
+        if (!entered)
+          throw new PlexError(
+            failed.length
+              ? 'Couldn’t load the libraries. Check your access in Plex Web and retry.'
+              : 'All movie and TV libraries are empty.',
+          )
+        if (failed.length) {
+          report('Import incomplete. Open search to refresh.', false, true)
+          warn('Couldn’t load ' + failed.join(', ') + '. Open search to retry.')
+          return
+        }
+        // A partial scan cannot establish that a title or favorite was removed.
+        const removed = next.floor.finish(seen)
+        for (const saved of next.saved) if (!seen.has(saved)) next.saved.delete(saved)
+        next.invalidate(removed)
+        update(removed)
+        if (keep) {
+          saveFavorites(key, next.saved)
+          if (
+            !cached &&
+            !cacheCatalog(
+              connection,
+              next.order.map((id) => next.items[id]),
+            )
+          )
+            warn('Your catalog is too large to save. It will reload from Plex next time.')
+        }
+        report(seen.size + (seen.size === 1 ? ' title' : ' titles'), false)
+      } catch (error) {
+        if (active.aborted) return
+        if (!entered) throw error
+        report('Import incomplete. Open search to refresh.', false, true)
+      } finally {
+        if (importing?.signal === active) importing = undefined
+      }
+    }
+    el('#account h1').textContent = 'Stocking the shelves'
+    await scan(signal, restore && keep ? cachedCatalog(connection) : undefined)
   }
   const pending = takeLogin()
   const saved = remembered()
@@ -249,6 +348,7 @@ export function setupAccount(enter: (collection: Collection) => void) {
   }
   signOut.onclick = () => {
     operation.abort()
+    importing?.abort()
     token = ''
     forget()
     location.reload()
