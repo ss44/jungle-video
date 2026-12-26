@@ -601,6 +601,7 @@ async function start() {
       redraw()
     }
     hint.hidden = !tape && !clerk
+    if (!tape && !clerk && changed) hint.textContent = ''
     canvas.style.cursor = tape || clerk ? 'pointer' : down ? 'grabbing' : 'grab'
     if (tape) {
       const item = collection.items[tape.userData.id]

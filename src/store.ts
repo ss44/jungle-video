@@ -5,8 +5,26 @@ import * as art from './art'
 import { shoppers, type ShopperObstacle } from './shoppers'
 import { featured } from './catalog'
 import type { Collection } from './collection'
-import { alphabetical, depth, plankBaseY, rowHeight, spacing } from './floor'
-import { Layout, demoSections, floorPlan, type DemoSection, type Plan } from './layout'
+import { matchPopularInLibrary } from './discovery'
+import {
+  alphabetical,
+  categories,
+  depth,
+  plankBaseY,
+  primaryCategory,
+  rowHeight,
+  spacing,
+} from './floor'
+import {
+  Layout,
+  demoLayout,
+  floorPlan,
+  selectPopularPosters,
+  type DemoFloorplanStyle,
+  type DemoSection,
+  type Plan,
+} from './layout'
+import type { PlexMovie } from './plex'
 import { drawMap, guide } from './wayfinding'
 
 type Paint = string | T.Texture
@@ -94,9 +112,99 @@ function disposeGroup(group: T.Object3D, retained: WeakSet<T.Texture>) {
   group.clear()
 }
 
+function createPopularityIndex(collection: Collection) {
+  const featuredRank = new Map<number, number>(featured.map((id, idx) => [id, idx]))
+  let cacheKey = ''
+  let popularRank = new Map<number, number>()
+  let byCategory = new Map<string, number[]>()
+
+  function ensureFresh() {
+    if (!collection.floor) return
+    const revSum = collection.floor.revisions.reduce((sum, rev) => sum + (rev ?? 0), 0)
+    const nextKey = `${collection.order.length}:${revSum}`
+    if (nextKey === cacheKey) return
+    cacheKey = nextKey
+    popularRank = new Map()
+    byCategory = new Map()
+    const matched = matchPopularInLibrary(collection.items, collection.order)
+    for (const entry of matched.matches) popularRank.set(entry.id, entry.rank)
+    for (const id of collection.order) {
+      const item = collection.items[id]
+      if (!item) continue
+      const cat = primaryCategory(item)
+      let list = byCategory.get(cat)
+      if (!list) {
+        list = []
+        byCategory.set(cat, list)
+      }
+      list.push(id)
+    }
+  }
+
+  function score(id: number): number {
+    const item = collection.items[id]
+    if (!item) return -1
+    if (collection.floor) {
+      const plexItem = item as PlexMovie
+      const rank = popularRank.get(id)
+      const rankScore = rank !== undefined ? 10000 - rank : 0
+      const ratingScore = (plexItem.ratingScore ?? 0) * 10
+      const activityScore = (plexItem.watched ? 1 : 0) + (plexItem.lastViewedAt ? 0.5 : 0)
+      return rankScore + ratingScore + activityScore
+    }
+    if (collection.discovery && 'category' in item) {
+      if (item.rank !== undefined) return 10000 - item.rank
+      return item.category === 'trending' ? 5000 : 1000
+    }
+    const idx = featuredRank.get(id)
+    return idx !== undefined ? 100 - idx : 10
+  }
+
+  return {
+    forAisle(aisleItems: PlexMovie[], count: number) {
+      ensureFresh()
+      if (!aisleItems.length || count <= 0) return []
+      const candidates: number[] = []
+      for (const cat of categories(aisleItems)) {
+        const list = byCategory.get(cat)
+        if (list) candidates.push(...list)
+      }
+      const source = candidates.length ? candidates : aisleItems.map((item) => item.id)
+      return selectPopularPosters(
+        source.filter((id) => collection.items[id] !== undefined),
+        score,
+        count,
+      )
+    },
+    forSection(sectionIds: number[], count: number) {
+      if (count <= 0) return []
+      const validSection = sectionIds.filter((id) => collection.items[id] !== undefined)
+      const validFallback = collection.order.filter((id) => collection.items[id] !== undefined)
+      return selectPopularPosters(validSection, score, count, Math.random, validFallback)
+    },
+  }
+}
+
+type PopularityIndex = ReturnType<typeof createPopularityIndex>
+
+function isWallSlotBlockedByRack(wallIndex: number, wx: number, wz: number, racks: Plan['racks']) {
+  for (const rack of racks) {
+    const alongZ = Math.abs(Math.sin(rack.angle)) > 0.5
+    const hx = alongZ ? 0.37 : 1.58
+    const hz = alongZ ? 1.58 : 0.37
+    if (wallIndex % 2 === 1) {
+      if (Math.abs(rack.x - wx) < 1.55 && Math.abs(wz - rack.z) < hz + 0.55) return true
+    } else if (Math.abs(rack.z - wz) < 1.55 && Math.abs(wx - rack.x) < hx + 0.55) {
+      return true
+    }
+  }
+  return false
+}
+
 function buildAisle(
   collection: Collection,
   shared: ReturnType<typeof surfaces>,
+  popularity: PopularityIndex,
   index: number,
   detailed: boolean,
   plan: Plan,
@@ -110,6 +218,7 @@ function buildAisle(
   const clerkTargets: T.Mesh[] = []
   const blockers: T.Mesh[] = []
   const obstacles: ShopperObstacle[] = []
+  const wallPosterIds: number[] = []
   function group(x: number, y: number, z: number, angle = 0) {
     const g = new T.Group()
     scene.add(g)
@@ -182,6 +291,25 @@ function buildAisle(
     obstacles.push({ x: offset.x + g.position.x, z: offset.z + g.position.z, w, d, a: g.rotation.y })
     shadow(g, w, d)
     wash(g, 0, 0.01, d / 2, w * 1.25, 0.72, '#00000a', 0.84).rotation.x = -pi / 2
+  }
+  function pillar(x: number, z: number, w: number, d: number, top: number) {
+    const col = group(x, 0, z)
+    obstacle(col, w, d)
+    blockers.push(box(col, 0, top / 2, 0, w, top, d, '#142c64'))
+    box(col, 0, 1.25, 0, w + 0.04, 2.5, d + 0.04, oak)
+    box(col, 0, 0.08, 0, w + 0.08, 0.16, d + 0.08, ink)
+    for (let j = 0; j < 3; j++)
+      box(col, 0, 2.88 - j * 0.135, 0, w + 0.06, 0.1, d + 0.06, ['#ffbd32', '#f77621', '#c73826'][j]!)
+  }
+  function wallPoster(wall: T.Group, x: number, y: number, id: number) {
+    box(wall, x, y, 0.09, 1.28, 1.88, 0.1, ink)
+    if (!detailed) {
+      box(wall, x, y, 0.135, 1.19, 1.785, 0.02, art.colors[id % art.colors.length]!)
+      return
+    }
+    wallPosterIds.push(id)
+    plane(wall, x, y, 0.141, 1.19, 1.785, collection.tape(id).cover)
+    wash(wall, x, y - 0.02, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
   }
   function tape(g: T.Group, id: number, x: number, y: number, z: number, spine = false, s = 1) {
     if (!detailed) {
@@ -262,9 +390,25 @@ function buildAisle(
     plane(wall, x, 1.52, 0.204, 3.16, 1.78, map)
   }
   if (map) {
-    const panel = plane(room, 0, 3.96, 2.83, 3.2, 1.8, map)
-    panel.rotation.x = pi / 2
-    panel.rotation.z = pi
+    // Suspend the overhead directory board vertically from the ceiling on twin rods.
+    const hanging = group(0, 0, 2.83)
+    const signY = 3.12
+    const signW = 2.26
+    const signH = 1.32
+    const signD = 0.09
+    const topY = signY + signH / 2
+    const rodH = 4.12 - topY
+    for (const side of [-0.88, 0.88]) {
+      box(hanging, side, topY + rodH / 2, 0, 0.028, rodH, 0.028, ink)
+      box(hanging, side, 4.105, 0, 0.12, 0.03, 0.12, '#0b1838')
+      box(hanging, side, topY + 0.015, 0, 0.1, 0.03, 0.1, '#5878be')
+    }
+    blockers.push(box(hanging, 0, signY, 0, signW, signH, signD, ink))
+    box(hanging, 0, signY + signH / 2 - 0.008, 0, signW - 0.02, 0.018, signD + 0.01, '#5878be')
+    box(hanging, 0, signY - signH / 2 + 0.008, 0, signW - 0.02, 0.018, signD + 0.01, gold)
+    plane(hanging, 0, signY, signD / 2 + 0.003, 2.16, 1.215, map)
+    const back = plane(hanging, 0, signY, -(signD / 2 + 0.003), 2.16, 1.215, map)
+    back.rotation.y = pi
   }
   if (floor) {
     const half = spacing / 2
@@ -280,6 +424,7 @@ function buildAisle(
         }
       }
     }
+    const posterSlots: { wall: T.Group; x: number }[] = []
     for (let i = 0; i < 4; i++) {
       const angle = (i * pi) / 2
       const wall = group(-Math.sin(angle) * half, 0, -Math.cos(angle) * 6, angle)
@@ -314,7 +459,41 @@ function buildAisle(
         wash(wall, 0, 3.5, 0.13, 6.5, 1.14, '#fb1267', 0.42, soft, true)
         wash(wall, 0, 3.5, 0.14, 5, 0.96, 'white', 1, neon)
       }
-      if (i % 2 === 0) wallMap(wall, 0)
+      if (i === 2) wallMap(wall, 0)
+      const candidates =
+        i === 0
+          ? [-3.5, -1.75, 0, 1.75, 3.5]
+          : i === 2
+            ? [-3.35, 3.35]
+            : [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]
+      for (const x of candidates) {
+        const wx = wall.position.x + x * Math.cos(angle)
+        const wz = wall.position.z - x * Math.sin(angle)
+        if (!isWallSlotBlockedByRack(i, wx, wz, plan.racks)) posterSlots.push({ wall, x })
+      }
+    }
+    const chosenPosters = popularity.forAisle(items, posterSlots.length)
+    chosenPosters.forEach((posterId, idx) => {
+      const slot = posterSlots[idx]
+      if (slot) wallPoster(slot.wall, slot.x, 1.48, posterId)
+    })
+    // Architectural accents that highlight each room's unique floorplan.
+    if ((plan.style === 'island' || plan.style === 'courtyard') && plan.racks.length >= 2) {
+      const gondolaH = 1.84 + (floor.sideRows - 2) * rowHeight
+      for (const x of [-1.62, 1.62]) {
+        box(room, x, gondolaH / 2, -0.83, 0.09, gondolaH, 1.66, oak)
+        box(room, x, gondolaH + 0.02, -0.83, 0.11, 0.04, 1.7, gold)
+      }
+      const sideX = plan.style === 'island' ? -3.8 : 3.8
+      pillar(sideX, -4.2, 0.32, 0.32, top)
+      pillar(sideX, 1.6, 0.32, 0.32, top)
+    } else if (plan.style === 'alcove') {
+      pillar(3.8, -3.8, 0.32, 0.32, top)
+    } else if (plan.style === 'corridor') {
+      for (const z of [-4.85, -1.1]) {
+        box(room, 0, top - 0.16, z, spacing - 0.1, 0.32, 0.18, '#0a2050')
+        box(room, 0, top - 0.33, z, spacing - 0.1, 0.03, 0.22, gold)
+      }
     }
     const slots = items.map((item) => ({ item, ...floor.locate(item.id) }))
     plan.racks.forEach(({ x, z, angle, label, category, detail }, side) => {
@@ -346,6 +525,7 @@ function buildAisle(
         wash(room, x, 0.002, z, 5.6, 6.2, '#ffeada', 0.095, soft, true).rotation.x = -pi / 2
       }
     }
+    const sectionBuckets = new Map<number, { wall: T.Group; x: number }[]>()
     for (let i = 0; i < 4; i++) {
       const a = (i * pi) / 2
       const wall = group(-Math.sin(a) * half, 0, -Math.cos(a) * half, a)
@@ -360,12 +540,35 @@ function buildAisle(
         if (i % 2 && j >= 0 && j <= 2) continue
         if (i === 2 && Math.abs(j) < 3) continue
         const x = j * 1.5
-        box(wall, x, 1.48, 0.09, 1.28, 1.88, 0.1, ink)
-        const posterId = collection.order[(j + 4 + i * 5) % Math.max(1, collection.order.length)] ?? 0
-        plane(wall, x, 1.48, 0.141, 1.19, 1.785, collection.tape(posterId).cover)
-        wash(wall, x, 1.46, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
+        let bucketKey = -1
+        if (i !== 2 && sections.length) {
+          const wx = wall.position.x + x * Math.cos(a)
+          const wz = wall.position.z - x * Math.sin(a)
+          let bestDist = Infinity
+          sections.forEach((sec, secIdx) => {
+            const d = Math.hypot(wx - sec.x, wz - sec.z)
+            if (d < bestDist) {
+              bestDist = d
+              bucketKey = secIdx
+            }
+          })
+        }
+        let list = sectionBuckets.get(bucketKey)
+        if (!list) {
+          list = []
+          sectionBuckets.set(bucketKey, list)
+        }
+        list.push({ wall, x })
       }
     }
+    sectionBuckets.forEach((slotsForBucket, bucketKey) => {
+      const source = bucketKey >= 0 ? (sections[bucketKey]?.ids ?? collection.order) : collection.order
+      const posters = popularity.forSection(source, slotsForBucket.length)
+      posters.forEach((posterId, idx) => {
+        const slot = slotsForBucket[idx]
+        if (slot) wallPoster(slot.wall, slot.x, 1.48, posterId)
+      })
+    })
     // A suspended fascia above the shelves at the back of the store.
     const soffit = group(0, 0, -4.32)
     box(soffit, 0, 3.43, 0, 14.4, 1.38, 0.18, '#0a2050')
@@ -374,6 +577,17 @@ function buildAisle(
       box(soffit, 0, 3.018 - i * 0.094, 0.105, 14.4, 0.076, 0.05, ['#ffb52d', '#ef722d', '#dc352a'][i]!)
     wash(soffit, 0, 3.52, 0.12, 6.5, 1.14, '#fb1267', 0.42, soft, true)
     wash(soffit, 0, 3.52, 0.14, 4.2, 0.81, 'white', 1, neon)
+    // Architectural accents tailored to the active demo store floorplan.
+    if (plan.style === 'alcoves') {
+      pillar(-2.22, 3.85, 0.28, 0.92, top)
+      pillar(2.22, 3.85, 0.28, 0.92, top)
+    } else if (plan.style === 'gondola') {
+      for (const z of [-0.66, 3.76]) {
+        box(room, -3.77, 1.075, z, 1.88, 2.15, 0.09, oak)
+        box(room, -3.77, 2.17, z, 1.92, 0.04, 0.11, gold)
+      }
+      pillar(2.22, 3.85, 0.28, 0.92, top)
+    }
     const centerSource = collection.discovery ? collection.order.slice(0, 12) : featured
     const sorted = [...centerSource].sort((a, b) =>
       alphabetical(collection.items[a]?.title ?? '', collection.items[b]?.title ?? ''),
@@ -419,14 +633,7 @@ function buildAisle(
       0.327,
       art.marquee(collection.discovery ? 'TRENDING PICKS' : 'STAFF PICKS', true),
     )
-    function section(
-      x: number,
-      z: number,
-      a: number,
-      label: string,
-      ids: number[],
-      hangingSign = false,
-    ) {
+    function section(x: number, z: number, a: number, label: string, ids: number[]) {
       const pool = ids.length ? ids : spinePool
       const g = group(x, 0, z, a)
       shelf(g, 4.34, 2.15, 0.91)
@@ -443,17 +650,11 @@ function buildAisle(
           pos += step
         }
       }
-      if (hangingSign) {
-        box(g, 0, 2.16, 0, 4.44, 0.18, 0.98, blue)
-        box(g, 0, 2.184, 0.495, 4.44, 0.026, 0.014, gold)
-        const sign = group(Math.sign(x) * 2.92, 0, -1.4, -Math.sign(x) * 0.19)
-        for (const b of [-0.57, 0.57]) box(sign, b, 3.5, 0, 0.016, 1.25, 0.016, ink)
-        header(sign, label, 1.55, 0.365, 2.712, 0.094)
-      } else header(g, label, 4.43, 0.36, 2.279, 0.98)
+      header(g, label, 4.43, 0.36, 2.279, 0.98)
     }
     plan.racks.slice(1).forEach(({ x, z, angle, label }, idx) => {
       const sec = sections[idx]
-      if (sec) section(x, z, angle, label.toUpperCase(), sec.ids, idx < 2)
+      if (sec) section(x, z, angle, label.toUpperCase(), sec.ids)
     })
     const desk = group(0, 0, 6.26, pi)
     obstacle(desk, 5, 1.3)
@@ -491,7 +692,7 @@ function buildAisle(
     clerkTargets,
     blockers,
     obstacles,
-    ids: detailed ? items.map((item) => item.id) : [],
+    ids: detailed ? [...new Set([...wallPosterIds, ...items.map((item) => item.id)])] : [],
   }
 }
 
@@ -501,15 +702,18 @@ export function createStore(collection: Collection, redraw: () => void) {
   scene.background = new T.Color('#28366b')
   scene.fog = new T.FogExp2('#283052', floor ? 0.105 : 0.042)
   const shared = surfaces(collection.branding?.sign || collection.server)
+  const popularity = createPopularityIndex(collection)
   const layout = new Layout()
-  const sections = floor ? [] : demoSections(collection)
+  const initialDemo = floor ? undefined : demoLayout(collection)
+  const sections = initialDemo?.sections ?? []
+  const demoStyle: DemoFloorplanStyle = initialDemo?.style ?? 'classic'
   function room(index: number) {
     layout.extend(Math.max(1, floor?.count ?? 1))
     return layout.rooms[Math.max(0, Math.min(index, layout.rooms.length - 1))]!
   }
   function plan(index: number) {
     room(index)
-    return floorPlan(layout, index, floor, sections, collection.label)
+    return floorPlan(layout, index, floor, sections, collection.label, demoStyle)
   }
   const retained = new WeakSet<T.Texture>(Object.values(shared))
   const parts = new Map<
@@ -560,7 +764,7 @@ export function createStore(collection: Collection, redraw: () => void) {
       const revision = floor?.revisions[i] ?? 0
       const last = i === count - 1
       if (old && old.revision === revision && old.detailed === detailed && old.last === last) continue
-      const part = buildAisle(collection, shared, i, detailed, plan(i), sections, offset)
+      const part = buildAisle(collection, shared, popularity, i, detailed, plan(i), sections, offset)
       const controller = new AbortController()
       if (detailed) {
         const ids = floor ? part.ids : collection.order
