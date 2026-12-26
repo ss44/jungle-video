@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { devices as profiles, test, expect, type Page } from '@playwright/test'
 
 const start = 'https://store.example/'
 const account = 'test-account',
@@ -27,7 +27,7 @@ const devices = [
     connections: [{ uri: 'https://home.example', local: true }],
   },
 ]
-async function mock(page: Page) {
+async function mock(page: Page, resources: unknown[] = devices) {
   const requests: { host: string; path: string; token?: string }[] = []
 
   await page.route('**/*', async (route) => {
@@ -47,7 +47,7 @@ async function mock(page: Page) {
     }
     if (path === '/api/v2/pins') return json({ id: 456, code: 'opaque-code', expiresIn: 120 })
     if (path === '/api/v2/pins/456') return json({ authToken: account })
-    if (path === '/api/v2/resources') return json(devices)
+    if (path === '/api/v2/resources') return json(resources)
     if (path === '/identity') {
       if (url.origin === host)
         return route.fulfill({
@@ -91,6 +91,8 @@ async function mock(page: Page) {
     return route.abort()
   })
   await page.goto(start)
+  await page.locator('#loading[hidden], #store.no-webgl').waitFor({ state: 'attached' })
+  if (await page.locator('#library').isVisible()) await page.locator('#library .close').click()
   await page.locator('#plex').click()
   return requests
 }
@@ -126,6 +128,14 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
     'href',
     'https://app.plex.tv/desktop/#!/server/shared-id/details?key=%2Flibrary%2Fmetadata%2F51',
   )
+  await page
+    .context()
+    .route('https://app.plex.tv/**', (route) => route.fulfill({ body: 'Plex Web test destination' }))
+  const [target] = await Promise.all([page.waitForEvent('popup'), page.locator('#watch').click()])
+  await target.close()
+  await expect(page.locator('#plex span')).toHaveText('Shared cinema')
+  await expect(page.locator('#aisles')).toContainText('Aisle 2 / 5')
+  await expect(page.locator('#inspect h1')).toHaveText('Feature 51')
   await page.locator('#save').click()
   await page.locator('#return').click()
   await page.locator('#search').click()
@@ -233,4 +243,245 @@ test('cancelling clears pending approval and a stale return cannot check a PIN',
   await page.goto(start + '?id=456#plex-return')
   await expect(page.locator('#accountStatus')).toContainText('expired')
   expect(requests.some((r) => r.path.endsWith('/456'))).toBe(false)
+})
+
+const episodeRows = [
+  { ratingKey: '701', parentIndex: 0, index: 1, title: 'Outside the studio' },
+  { ratingKey: '702', parentIndex: 1, index: 1, title: 'Pilot', viewCount: 1 },
+  {
+    ratingKey: '703',
+    parentIndex: 1,
+    index: 2,
+    title: 'The last broadcast',
+    duration: 2550000,
+    viewOffset: 745000,
+    summary:
+      'When an old radio picks up a signal from the future, Jo has one night to track down the caller.',
+  },
+  { ratingKey: '704', parentIndex: 2, index: 1, title: 'Back on the air' },
+]
+async function openSeries(page: Page, server = 'Shared cinema', local = false) {
+  await page.locator('#authorize').click()
+  await page.locator('#options').getByText(server, { exact: true }).click({ timeout: 15000 })
+  if (local) await page.getByText('Try local network').click()
+  await page.getByText('Box sets', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
+  if (!(await page.locator('#library').isVisible())) await page.locator('#search').click()
+  await page.locator('#results button').first().click()
+}
+test('select an exact episode across pages, follow the web link and preserve the open tape', async ({
+  page,
+}) => {
+  await mock(page)
+  await page
+    .context()
+    .route('https://app.plex.tv/**', (route) => route.fulfill({ body: 'Plex Web test destination' }))
+  await page.route('**/7/allLeaves?*', (route) => {
+    const start = Number(new URL(route.request().url()).searchParams.get('X-Plex-Container-Start'))
+    return route.fulfill({
+      json: { MediaContainer: { totalSize: 4, Metadata: episodeRows.slice(start, start + 2) } },
+    })
+  })
+  await openSeries(page)
+  await expect(page.locator('#season')).toHaveValue('1')
+  await expect(page.locator('#episode')).toHaveValue('703')
+  await expect(page.locator('#progress')).toContainText('12:25 of 42:30')
+  await expect(page.locator('#seriesProgress')).toHaveText('1 / 4 watched')
+  await expect(page.locator('#native')).toBeHidden()
+  await page.locator('#season').selectOption('0')
+  await expect(page.locator('#episodeDetails')).toContainText('Outside the studio')
+  await page.locator('#upNext').click()
+  await expect(page.locator('#episode')).toHaveValue('703')
+  await page.locator('#season').selectOption('2')
+  const [target] = await Promise.all([page.waitForEvent('popup'), page.locator('#watch').click()])
+  expect(target.url()).toBe(
+    'https://app.plex.tv/desktop/#!/server/shared-id/details?key=%2Flibrary%2Fmetadata%2F704',
+  )
+  await target.close()
+  await expect(page.locator('#episode')).toHaveValue('704')
+  await page.locator('#return').click()
+  await page.locator('#results button').first().click()
+  await expect(page.locator('#episode')).toHaveValue('704')
+})
+test('a denied episode request leaves the series link intact and offers retry', async ({ page }) => {
+  await mock(page)
+  await page.route('**/7/allLeaves?*', (r) => r.fulfill({ status: 403 }), { times: 1 })
+  await openSeries(page, 'Home', true)
+  await expect(page.locator('#retryEpisodes')).toBeVisible()
+  await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F7$/)
+  await page.route('**/7/allLeaves?*', (r) =>
+    r.fulfill({ json: { MediaContainer: { Metadata: episodeRows.slice(0, 2) } } }),
+  )
+  await page.locator('#retryEpisodes').click()
+  await expect(page.locator('#watch')).toHaveAttribute('href', /my-id\/details.*%2F702$/)
+  await expect(page.locator('#progress')).toContainText('Watched')
+})
+
+test('only a responding, linked player can receive an explicit episode queue and resume offset', async ({
+  page,
+}) => {
+  await mock(page, [...devices, { ...devices[1], owned: true, clientIdentifier: 'den' }])
+  await page.route('**/7/allLeaves?*', (r) =>
+    r.fulfill({ json: { MediaContainer: { Metadata: episodeRows } } }),
+  )
+  await page.route('**/clients', (r) =>
+    r.fulfill({
+      body: `<MediaContainer>
+    <Server name="Den" machineIdentifier="den" protocol="plex" protocolCapabilities="playback,timeline,playqueues"/>
+    <Server name="Unlinked" machineIdentifier="client" protocol="plex" protocolCapabilities="playback,timeline,playqueues"/>
+    <Server name="No queues" machineIdentifier="my-id" protocolCapabilities="playback,timeline"/>
+  </MediaContainer>`,
+    }),
+  )
+  const commands: URL[] = []
+  const queues: URL[] = []
+  const targets: string[] = []
+  let grants = 0
+  let polls = 0
+  await page.route('**/player/**', (r) => {
+    const url = new URL(r.request().url())
+    targets.push(r.request().headers()['x-plex-target-client-identifier'])
+    if (url.pathname === '/player/timeline/poll') {
+      if (++polls === 1) return r.fulfill({ status: 403 })
+      return r.fulfill({ body: '<MediaContainer size="0"/>' })
+    }
+    commands.push(url)
+    return r.fulfill({ body: '<Response code="200" status="OK"/>' })
+  })
+  await page.route('**/playQueues?*', (r) => {
+    expect(r.request().method()).toBe('POST')
+    expect(r.request().headers()['x-plex-token']).toBe(serverKey)
+    queues.push(new URL(r.request().url()))
+    return r.fulfill({ json: { MediaContainer: { playQueueID: 42 } } })
+  })
+  await page.route('**/security/token?*', (r) => {
+    expect(r.request().method()).toBe('POST')
+    return r.fulfill({
+      json: { MediaContainer: { token: ++grants === 1 ? serverKey : 'transient-test' } },
+    })
+  })
+  await openSeries(page)
+  await page.locator('#findPlayer').click()
+  const player = page.locator('#player')
+  const status = page.locator('#remoteStatus')
+  await expect(player.locator('option')).toHaveText(['Choose a player', 'Den'])
+  await player.selectOption('den')
+  await expect(status).toContainText('unavailable')
+  await expect(page.locator('#playControls')).toBeHidden()
+  async function connect() {
+    await player.selectOption('')
+    await player.selectOption('den')
+    await expect(status).toContainText('48 hours')
+    await expect(page.locator('#resume')).toBeVisible()
+    await expect(page.locator('#resume')).toContainText('12:25')
+  }
+  await connect()
+  expect(queues).toHaveLength(0)
+  await page.locator('#resume').click()
+  await expect(status).toContainText('could not authorize')
+  expect(commands).toHaveLength(0)
+  await expect(page.locator('#watch')).toBeVisible()
+  await connect()
+  await page.locator('#resume').click()
+  await expect(status).toContainText('sent to Den')
+  await connect()
+  await page.locator('#playFromStart').click()
+  await expect(status).toContainText('sent to Den')
+  expect(queues).toHaveLength(3)
+  for (const queue of queues) {
+    expect(queue.searchParams.get('uri')).toBe(
+      'server://shared-id/com.plexapp.plugins.library/library/metadata/703',
+    )
+  }
+  expect(commands.map((c) => c.searchParams.get('offset'))).toEqual(['745000', '0'])
+  for (const command of commands) {
+    expect(command.origin + command.pathname).toBe(host + '/player/playback/playMedia')
+    expect(command.searchParams.get('key')).toBe('/library/metadata/703')
+    expect(command.searchParams.get('token')).toBe('transient-test')
+    expect(command.searchParams.get('containerKey')).toBe('/playQueues/42?window=200&own=1')
+    expect(command.href).not.toContain(serverKey)
+  }
+  expect(new Set(targets)).toEqual(new Set(['den']))
+  await page.locator('#season').selectOption('0')
+  await expect(player).toBeHidden()
+  await expect(page.locator('#playControls')).toBeHidden()
+})
+
+test.describe('mobile handoff', () => {
+  const profile = profiles[process.env.AISLE_WEBKIT === '1' ? 'iPhone 13' : 'Pixel 7']
+  test.use({ userAgent: profile.userAgent, hasTouch: true, isMobile: true, viewport: profile.viewport })
+  test('keep web and optional app links separate for movies and shows via relay', async ({
+    page,
+    browser,
+  }) => {
+    console.log('Mobile profile on', browser.browserType().name(), browser.version())
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (type === 'webgl2') return null
+        return original.call(this, type, ...args)
+      }
+    })
+    const requests = await mock(page, [
+      {
+        ...devices[2],
+        provides: 'server',
+        connections: [
+          { uri: 'https://home.example', local: false, relay: true },
+          { uri: 'https://wrong.example', local: true },
+          { uri: 'https://offline.example', local: false },
+        ],
+      },
+    ])
+    await page.route('**/7/allLeaves?*', (r) =>
+      r.fulfill({ json: { MediaContainer: { Metadata: episodeRows } } }),
+    )
+    await openSeries(page, 'Home')
+    const web = page.locator('#watch')
+    const app = page.locator('#native')
+    await expect(web).toHaveAttribute('href', /my-id\/details.*%2F703$/)
+    await expect(app).toHaveAttribute(
+      'href',
+      'plex://libraries/my-id/unmatched/tv/%2Flibrary%2Fmetadata%2F7',
+    )
+    await expect(app).toHaveText('Try series in Plex app')
+    await expect(page.locator('#findPlayer')).toBeHidden()
+    await expect(page.locator('#playControls')).toBeHidden()
+    await expect(page.locator('#remoteStatus')).toContainText('No linked players')
+    await page.locator('#season').selectOption('0')
+    await expect(web).toHaveAttribute('href', /my-id\/details.*%2F701$/)
+    await expect(app).toBeVisible()
+    await expect(web).toBeVisible()
+    await page.locator('#return').tap()
+    await page.locator('#library .close').tap()
+    await page.locator('#plex').tap()
+    await page.locator('#options').getByText('Home', { exact: true }).tap()
+    await page.route('**/sections/1/all?*', (r) =>
+      r.fulfill({
+        json: {
+          MediaContainer: {
+            Metadata: [{ ratingKey: '84', title: 'Midnight', duration: 7200000, viewOffset: 3723000 }],
+          },
+        },
+      }),
+    )
+    await page.getByText('Film shelf', { exact: true }).tap()
+    await page.locator('#results button').first().tap()
+    await expect(web).toHaveAttribute('href', /my-id\/details.*%2F84$/)
+    await expect(app).toHaveAttribute(
+      'href',
+      'plex://libraries/my-id/unmatched/%2Flibrary%2Fmetadata%2F84',
+    )
+    await expect(page.locator('#progress')).toContainText('1:02:03 of 2:00:00')
+    await expect(page.locator('#series')).toBeHidden()
+    expect(requests.filter((r) => r.path === '/identity').map((r) => r.host)).toEqual([
+      'offline.example',
+      'home.example',
+      'offline.example',
+      'home.example',
+    ])
+    expect(
+      requests.filter((r) => r.token === 'test-home').every((r) => r.host === 'home.example'),
+    ).toBeTruthy()
+  })
 })

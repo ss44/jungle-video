@@ -5,7 +5,7 @@ const roadmap = readFileSync(new URL('../docs/roadmap.md', import.meta.url), 'ut
 const phase = process.env.PHASE
 if (!/^[2-6]$/.test(phase ?? '')) throw new Error('Choose a phase from 2 through 6.')
 const section = roadmap.split(/^## /m).find((s) => s.startsWith('Phase ' + phase + ' — '))
-if (!section || !section.includes('**Acceptance**') || !section.includes('- [ ]'))
+if (!section || !section.includes('**Acceptance**') || !/^- \[[ x]\] /m.test(section))
   throw new Error('Incomplete phase definition')
 const [title, ...lines] = section.trim().split('\n')
 const marker = '<!-- aisle-95-phase-' + phase + ' -->'
