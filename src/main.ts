@@ -517,17 +517,17 @@ async function start() {
   const travelCanvas = el<HTMLCanvasElement>('#travel canvas')
   const destinationList = el('#destinations')
   bindBackdropClose(travel)
-  function teleportToShelf(targetAisle: number, targetShelf: number, demoMode: boolean) {
+  function teleportToDemoSection(targetShelf: number) {
     travel.close()
     audio.playEffect('teleport')
-    jump(targetAisle)
+    jump(0)
     if (targetShelf && store) {
-      const room = store.room(targetAisle)
-      const rack = demoMode ? store.plan(targetAisle).racks[targetShelf] : room.racks[targetShelf]
+      const room = store.room(0)
+      const rack = store.plan(0).racks[targetShelf]
       if (rack) {
         yaw = rack.angle
         pitch = -0.16
-        const distance = demoMode ? 2.32 : 1.86
+        const distance = 2.32
         camera.position.set(
           room.x + rack.x + Math.sin(yaw) * distance,
           1.55,
@@ -540,9 +540,43 @@ async function start() {
     }
     canvas.focus()
   }
+  function teleportToCategory(cat: CategoryDestination) {
+    travel.close()
+    audio.playEffect('teleport')
+    jump(cat.aisle)
+    if (store && collection.floor) {
+      const loc = collection.floor.locate(cat.firstId)
+      const tape = store.find(cat.firstId)
+      const rack = store.room(cat.aisle).racks[cat.shelf]
+      if (tape && rack && (cat.shelf > 0 || loc.row > 0 || loc.x > -1)) {
+        const target = tape.getWorldPosition(new T.Vector3())
+        yaw = rack.angle
+        const distance = cat.shelf ? 1.86 : 2.1
+        camera.position.set(
+          target.x + Math.sin(yaw) * distance,
+          1.55,
+          target.z + Math.cos(yaw) * distance,
+        )
+        store.move(camera.position, 0, 0)
+        const horizontal = Math.hypot(target.x - camera.position.x, target.z - camera.position.z)
+        if (horizontal > 0.1) {
+          yaw = Math.atan2(camera.position.x - target.x, camera.position.z - target.z)
+          pitch = Math.atan2(target.y - camera.position.y, horizontal)
+        }
+        sync()
+        redraw()
+      }
+    }
+    canvas.focus()
+  }
   function currentCategory() {
     const floor = collection.floor
     if (!floor || !store) return undefined
+    const focused = pick(innerWidth / 2, innerHeight / 2)
+    if (focused) {
+      const item = floor.items[focused.userData.id]
+      if (item) return primaryCategory(item)
+    }
     const items = floor.contents(aisle)
     if (!items.length) return undefined
     const origin = store.room(aisle)
@@ -576,7 +610,7 @@ async function start() {
         code.textContent = rack.code
         button.setAttribute('aria-label', rack.label)
         button.append(code, rack.label)
-        button.onclick = () => teleportToShelf(0, shelf, true)
+        button.onclick = () => teleportToDemoSection(shelf)
         return button
       })
       destinationList.replaceChildren(...buttons)
@@ -622,7 +656,7 @@ async function start() {
       )
       button.append(name, count)
       button.onmouseenter = button.onfocus = () => renderPreview(cat)
-      button.onclick = () => teleportToShelf(cat.aisle, cat.shelf, false)
+      button.onclick = () => teleportToCategory(cat)
       return button
     })
     destinationList.replaceChildren(...buttons)
