@@ -126,7 +126,7 @@ export async function discoveryCollection(
     return {
       items,
       order: items.map((item) => item.id),
-      label: 'Featured Tapes',
+      label: 'Featured Movies & TV',
       discovery: true,
       saved: new Set(),
       stableKey: (id) => items[id]?.stableId,

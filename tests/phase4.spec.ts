@@ -156,7 +156,7 @@ test('normalizeGuid and matchPopularInLibrary handle modern, legacy GUIDs, title
   ])
 })
 
-test('guest preview shows real covers and synopses, then uses fictional tapes if artwork fails', async ({
+test('guest preview labels featured movies and TV and falls back to fictional movies if artwork fails', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -204,11 +204,14 @@ test('guest preview shows real covers and synopses, then uses fictional tapes if
 
   await page.goto(start)
   await expect(page.locator('#posterCredit')).toBeVisible()
-  await page.locator('#previewBrowse').click()
+  await page.getByRole('button', { name: 'Browse the preview' }).click()
+  await expect(page.getByRole('dialog', { name: 'Featured Movies & TV' })).toBeVisible()
   await expect(page.locator('#results button')).toHaveCount(3)
+  await expect(page.getByRole('button', { name: /Severance/ })).toBeVisible()
   expect(posterRequests).toBeGreaterThan(0)
   await page.getByRole('button', { name: /Project Hail Mary/ }).click()
-  await expect(page.locator('#inspect h1')).toHaveText('Project Hail Mary')
+  const details = page.getByRole('dialog', { name: 'Title details' })
+  await expect(details.getByRole('heading')).toHaveText('Project Hail Mary')
   await page.getByText('Flip case').click()
   await expect(page.locator('.synopsis')).toHaveText('Solo astronaut mission.')
   await expect(page.locator('#save')).toBeHidden()
@@ -218,7 +221,8 @@ test('guest preview shows real covers and synopses, then uses fictional tapes if
   await page.reload()
   await expect(page.locator('#previewSignIn')).toBeVisible()
   await expect(page.locator('#posterCredit')).toBeHidden()
-  await page.locator('#previewBrowse').click()
+  await page.getByRole('button', { name: 'Browse the preview' }).click()
+  await expect(page.getByRole('dialog', { name: 'Preview movies' })).toBeVisible()
   await expect(page.locator('#results button')).toHaveCount(12)
   await expect(page.locator('#results')).toContainText('Hard Stop')
   await expect(page.locator('#results')).not.toContainText('Project Hail Mary')

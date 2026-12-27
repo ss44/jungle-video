@@ -280,7 +280,11 @@ export function setupLibrary(
     const isList = activeTab === 'list'
     el('#field').hidden = isList || !collection.connection
     const titles: Record<LibraryTab, string> = {
-      all: collection.connection ? 'Search tapes' : 'Preview tapes',
+      all: collection.connection
+        ? 'Search titles'
+        : collection.discovery
+          ? collection.label
+          : 'Preview movies',
       popular: 'Most Popular',
       continue: 'Continue Watching',
       recent: 'Recently Added',
@@ -535,12 +539,12 @@ export function setupLibrary(
       const p = document.createElement('p')
       p.textContent =
         activeTab === 'list'
-          ? 'Pick up a tape and select “Add to list” to save it here.'
+          ? 'Open a title and select “Add to list” to save it here.'
           : activeTab === 'continue'
             ? 'No titles currently in progress.'
             : activeTab === 'collections'
               ? 'No Plex collections match the current filter.'
-              : 'No tapes found. Try another title, genre or filter.'
+              : 'No titles found. Try another title, genre or filter.'
       results.append(p)
     }
   }
