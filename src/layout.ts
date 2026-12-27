@@ -1,4 +1,5 @@
 import {
+  demoSize,
   depth,
   fixtures,
   rackSize,
@@ -258,6 +259,27 @@ export type Plan = {
   style: FloorplanStyle | DemoFloorplanStyle
   racks: Destination[]
   exits: { x: number; z: number; aisle: number }[]
+}
+
+export const popcornStationSize = { width: 1.14, depth: 0.82 }
+
+export function popcornStations({ demo, exits }: Pick<Plan, 'demo' | 'exits'>): Pose[] {
+  const setback = popcornStationSize.depth / 2 + 0.12
+  if (demo) {
+    const wall = demoSize / 2 - setback
+    return [
+      { x: 4.65, z: wall, angle: Math.PI },
+      { x: 0, z: -wall, angle: 0 },
+    ]
+  }
+  // Use a solid wall and leave the positive-Z crossing lane clear at bends.
+  const sideWall = spacing / 2 - setback
+  for (const side of [1, -1]) {
+    if (!exits.some(({ x }) => x === side)) {
+      return [{ x: side * sideWall, z: depth / 2 - 1.18, angle: -side * halfPi }]
+    }
+  }
+  return [{ x: spacing / 2 - 1.18, z: depth / 2 - setback, angle: Math.PI }]
 }
 
 export function floorPlan(

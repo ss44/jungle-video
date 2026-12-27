@@ -1,4 +1,5 @@
 import type * as T from 'three'
+import { popcornStationSize } from './layout'
 
 export type BoxBuilder = (
   g: T.Group,
@@ -17,6 +18,70 @@ export const concessionHeaders = [
   'TOYS & TREATS',
   'CANDY & SNACKS',
 ] as const
+
+export const popcornMarqueeY = 2.02
+
+function popcornBucket(box: BoxBuilder, g: T.Group, x: number, y: number, z: number, s: number) {
+  box(g, x, y + 0.14 * s, z, 0.18 * s, 0.28 * s, 0.16 * s, '#fff7e4')
+  for (const stripe of [-0.056, 0, 0.056]) {
+    box(g, x + stripe * s, y + 0.14 * s, z + 0.081 * s, 0.026 * s, 0.26 * s, 0.006 * s, '#e23232')
+  }
+  box(g, x, y + 0.275 * s, z, 0.192 * s, 0.028 * s, 0.172 * s, '#ffbe2e')
+  box(g, x, y + 0.32 * s, z, 0.155 * s, 0.075 * s, 0.135 * s, '#ffe170')
+  box(g, x - 0.045 * s, y + 0.355 * s, z + 0.02 * s, 0.07 * s, 0.065 * s, 0.07 * s, '#fff3b8')
+  box(g, x + 0.042 * s, y + 0.35 * s, z - 0.015 * s, 0.072 * s, 0.06 * s, 0.072 * s, '#f4bf3a')
+  box(g, x + 0.005 * s, y + 0.375 * s, z + 0.01 * s, 0.07 * s, 0.055 * s, 0.065 * s, '#ffe782')
+}
+
+export function stockPopcornStation(box: BoxBuilder, station: T.Group) {
+  const { width, depth } = popcornStationSize
+  const red = '#bc3043',
+    cream = '#fff1c9',
+    gold = '#ffbc3d',
+    dark = '#411c29'
+
+  const cabinet = box(station, 0, 0.485, 0, width, 0.97, depth, red)
+  box(station, 0, 0.067, 0, width, 0.134, depth, dark)
+  box(station, 0, 0.517, depth / 2, 0.91, 0.66, 0.008, cream)
+  for (const x of [-0.36, -0.18, 0, 0.18, 0.36]) {
+    box(station, x, 0.517, depth / 2 + 0.005, 0.093, 0.66, 0.004, red)
+  }
+  box(station, 0, 0.975, 0, width, 0.08, depth, gold)
+  const back = box(station, 0, 1.447, -0.365, width, 0.88, 0.088, '#683144')
+  box(station, 0, 1.119, -0.307, 0.975, 0.214, 0.034, '#e69537')
+  for (const x of [-0.52, 0.52]) {
+    for (const z of [-0.347, 0.19]) box(station, x, 1.447, z, 0.057, 0.88, 0.055, gold)
+  }
+  const marquee = box(station, 0, popcornMarqueeY, 0, width, 0.266, depth, red)
+  box(station, 0, popcornMarqueeY - 0.136, 0, width, 0.035, depth, gold)
+  box(station, 0, popcornMarqueeY + 0.135, 0, width, 0.032, depth, gold)
+
+  // Brass kettle over the warming bin, with filled tubs on the front ledge.
+  box(station, 0, 1.805, -0.105, 0.045, 0.177, 0.051, gold)
+  box(station, 0, 1.658, -0.11, 0.334, 0.124, 0.28, '#b27442')
+  box(station, 0, 1.719, -0.11, 0.368, 0.035, 0.306, gold)
+  box(station, 0.21, 1.665, -0.102, 0.143, 0.035, 0.042, dark)
+  box(station, 0, 1.069, -0.09, 0.92, 0.14, 0.433, '#f6b743')
+  const kernels = [cream, '#ffe080', '#ffca55'] as const
+  for (let col = 0; col < 9; col++) {
+    for (let row = 0; row < 3; row++) {
+      const seed = col * 5 + row * 7
+      box(
+        station,
+        (col - 4) * 0.097,
+        1.14 + (seed % 5) * 0.014,
+        -0.25 + row * 0.116,
+        0.128,
+        0.081,
+        0.142,
+        kernels[seed % kernels.length]!,
+      ).rotation.y = seed * 0.46
+    }
+  }
+  box(station, 0, 1.067, 0.137, 0.976, 0.152, 0.039, '#e3a449')
+  for (const x of [-0.319, 0.319]) popcornBucket(box, station, x, 1.014, 0.302, 0.76)
+  return [cabinet, back, marquee]
+}
 
 const candyPalettes = [
   { body: '#d92b3a', band: '#ffcf34', accent: '#fff6e0' },
@@ -117,17 +182,7 @@ export function stockConcessionSlot(
     box(g, rx - 0.01 * s, y + 0.35 * s, z + 0.042 * s, 0.14 * s, 0.042 * s, 0.006 * s, c.band)
   } else if (kind === 1) {
     // Classic red-and-white striped popcorn bucket + movie-night butter popcorn bag.
-    const bx = x - 0.105 * s
-    box(g, bx, y + 0.14 * s, z, 0.18 * s, 0.28 * s, 0.16 * s, '#fff7e4')
-    for (const sx of [-0.056, 0, 0.056]) {
-      box(g, bx + sx * s, y + 0.14 * s, z + 0.081 * s, 0.026 * s, 0.26 * s, 0.006 * s, '#e23232')
-    }
-    box(g, bx, y + 0.275 * s, z, 0.192 * s, 0.028 * s, 0.172 * s, '#ffbe2e')
-    // Fluffy mounded buttered popcorn puffs
-    box(g, bx, y + 0.32 * s, z, 0.155 * s, 0.075 * s, 0.135 * s, '#ffe170')
-    box(g, bx - 0.045 * s, y + 0.355 * s, z + 0.02 * s, 0.07 * s, 0.065 * s, 0.07 * s, '#fff3b8')
-    box(g, bx + 0.042 * s, y + 0.35 * s, z - 0.015 * s, 0.072 * s, 0.06 * s, 0.072 * s, '#f4bf3a')
-    box(g, bx + 0.005 * s, y + 0.375 * s, z + 0.01 * s, 0.07 * s, 0.055 * s, 0.065 * s, '#ffe782')
+    popcornBucket(box, g, x - 0.105 * s, y, z, s)
 
     // Standing foil/paper popcorn bag next to the bucket
     const px = x + 0.115 * s
