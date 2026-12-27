@@ -2,7 +2,7 @@
 
 ## Reproduce the checks
 
-Use the same Node.js and Playwright setup as the [main test suite](../README.md#run-and-test).
+Use the same Node.js and Playwright setup as the [main test suite](../README.md#development).
 
 ```sh
 npm run build
