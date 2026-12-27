@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openCatalog } from './catalog'
 import { mock } from './plex-mock'
+import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -12,7 +13,7 @@ async function openStore(page: Page) {
 test('Jungle Video branding works in the portable store and at narrow widths', async ({ page }) => {
   await openStore(page)
   await expect(page).toHaveTitle('Jungle Video')
-  const home = page.getByRole('button', { name: 'Jungle Video, return to New Releases' })
+  const home = page.locator('header .brand')
   const logo = home.locator('img')
   await expect(logo).toHaveJSProperty('complete', true)
   const wordmark = await logo.evaluate((img) => (img as HTMLImageElement).currentSrc)
@@ -30,11 +31,9 @@ test('Jungle Video branding works in the portable store and at narrow widths', a
   await expect(page.getByRole('button', { name: 'Sign in with Plex' })).toBeInViewport({ ratio: 1 })
 })
 
-test('preview lets guests pick up and read a fictional tape with a Plex sign-in prompt', async ({
-  page,
-}) => {
+test('the welcome panel offers sign-in before guests can browse', async ({ page }) => {
   await openStore(page)
-  await expect(page.locator('#previewSignIn')).toBeVisible()
+  await expect(page.locator('#welcome').getByRole('button')).toHaveText(['Sign in with Plex'])
   for (const control of [
     '#search',
     '#list',
@@ -48,48 +47,23 @@ test('preview lets guests pick up and read a fictional tape with a Plex sign-in 
   }
   await page.keyboard.press('/')
   await expect(page.locator('#library')).toBeHidden()
-  await page.mouse.move(665, 415)
-  await expect(page.locator('#hint')).toHaveText('Hard Stop')
-  await page.mouse.click(665, 415)
-  await expect(page.locator('#inspect h1')).toHaveText('Hard Stop')
-  await page.getByText('Flip case').click()
-  await expect(page.locator('.back')).toHaveAttribute('aria-hidden', 'false')
-  await expect(page.locator('.synopsis')).toContainText('explosives')
-  await expect(page.locator('#save')).toBeHidden()
-  await expect(page.locator('#next')).toBeHidden()
-  await expect(page.locator('#tapeSignIn')).toBeVisible()
-  await page.getByText('Put back', { exact: true }).click()
-  await expect(page.locator('#inspect')).not.toBeVisible()
-  await expect(page.locator('#previewSignIn')).toBeVisible()
 })
 
-test('a wall poster highlights and opens its matching cassette for inspection', async ({ page }) => {
-  await page.addInitScript(() => {
-    Math.random = () => 0.1
-  })
+test('the welcome screen gives a hands-free tour when motion is enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openStore(page)
-  // Turn toward the poster just left of the returns counter in the classic layout.
-  await page.mouse.move(178, 429)
-  await page.mouse.down()
-  await page.mouse.move(720, 450)
-  await page.mouse.up()
-  await expect(page.locator('#inspect')).toBeHidden()
-  // The counter obscures the bottom left corner of the poster.
-  await page.mouse.move(690, 540)
-  await expect(page.locator('#hint')).toBeHidden()
-  await page.mouse.move(721, 450)
-  await expect(page.locator('#hint')).toHaveText('Sunday Club')
-  await expect(page.locator('#world')).toHaveCSS('cursor', 'pointer')
-  await page.mouse.click(721, 450)
-  await expect(page.locator('#inspect h1')).toHaveText('Sunday Club')
-  await page.getByText('Flip case').click()
-  await expect(page.locator('.synopsis')).toContainText('country club')
-  await page.locator('#return').click()
-  await expect(page.locator('#inspect')).toBeHidden()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('#inspect')).toBeVisible()
-  await expect(page.locator('#inspect h1')).toHaveText('Sunday Club')
+  await expect(page.getByRole('heading', { name: 'Hey, movie lover.' })).toBeVisible()
+  await expect(page.locator('#welcome')).toContainText('browse your Plex servers')
+  await expect(page.locator('#world')).toHaveJSProperty('inert', true)
+  const before = await storeView(page)
+  await expect.poll(() => storeView(page)).not.toEqual(before)
 })
+
+async function storeView(page: Page) {
+  // Sample high enough in the scene that passing shoppers cannot affect it.
+  const frame = await page.screenshot({ clip: { x: 520, y: 115, width: 380, height: 170 } })
+  return createHash('sha256').update(frame).digest('hex')
+}
 
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
   await mock(page, undefined, true)
@@ -129,43 +103,60 @@ test('browse by genre, flip with the keyboard and navigate matches', async ({ pa
   await expect(page.locator('dialog[open]')).toHaveCount(0)
 })
 
-test('walking and looking change which tapes can be reached, logo resets view', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
-  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
-  await openStore(page)
+test('the camera stays still with reduced motion and Plex hands over the controls', async ({ page }) => {
+  await mock(page, undefined, true)
+  await page.locator('#account .close').click()
+  await expect(page.locator('#welcome')).toBeVisible()
+  const shade = page.locator('#store .shade')
+  await expect(shade).toHaveCSS('background-color', 'rgba(48, 48, 48, 0.6)')
+  const preview = await storeView(page)
+  await page.keyboard.press('d', { delay: 250 })
   await page.mouse.move(665, 415)
-  await expect(page.locator('#hint')).toHaveText('Hard Stop')
-  // Move a single case width in simulated time. Polling the mouse while holding
-  // D can skip the whole tape on a slow software renderer.
-  await page.keyboard.down('d')
-  for (let frame = 0; frame < 4; frame++) await page.clock.fastForward(60)
-  await page.keyboard.up('d')
-  await page.clock.resume()
-  await page.mouse.move(666, 415)
-  await expect(page.locator('#hint')).toHaveText('Night Shift')
-  await page.locator('header .brand').click()
-  await page.mouse.move(665, 415)
-  await expect(page.locator('#hint')).toHaveText('Hard Stop')
   await page.mouse.down()
   await page.mouse.move(1040, 416, { steps: 3 })
   await page.mouse.up()
+  await expect(page.locator('#hint')).toBeHidden()
+  expect(await storeView(page)).toEqual(preview)
+
+  await page.locator('#previewSignIn').click()
+  await page.locator('#authorize').click()
+  await expect(page.getByText('Shared cinema', { exact: true })).toBeVisible()
+  await expect(page.locator('#world')).toHaveJSProperty('inert', true)
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#welcome')).toBeHidden()
+  await expect(shade).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(page.locator('#world')).toBeFocused()
+  await expect(page.locator('#world')).toHaveJSProperty('inert', false)
+  await page.locator('header .brand').click()
+  const atHome = await storeView(page)
+  await page.keyboard.press('d', { delay: 250 })
+  await expect.poll(() => storeView(page)).not.toEqual(atHome)
+  await page.locator('header .brand').click()
+  await expect.poll(() => storeView(page)).toEqual(atHome)
+  // Turn toward the wall poster to the right of the entrance directory.
+  await page.mouse.move(1000, 416)
+  await page.mouse.down()
+  await page.mouse.move(503, 416, { steps: 3 })
+  await page.mouse.up()
   await expect(page.locator('#inspect')).not.toBeVisible()
-  await page.mouse.move(665, 415)
-  await expect(page.locator('#hint')).not.toHaveText('Hard Stop')
+  await expect.poll(() => storeView(page)).not.toEqual(atHome)
+  await page.mouse.move(720, 450)
+  const hint = page.locator('#hint')
+  await expect(hint).toHaveText(/^Feature \d+$/)
+  await expect(page.locator('#world')).toHaveCSS('cursor', 'pointer')
+  const featured = await hint.textContent()
+  await page.mouse.click(720, 450)
+  await expect(page.locator('#inspect h1')).toHaveText(featured ?? '')
 })
 
 test.describe('small touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
-  test('tap a cover, read the back and return it', async ({ page }) => {
+  test('the welcome screen fits on touch screens and guests can tap to sign in', async ({ page }) => {
     await openStore(page)
-    await expect(page.locator('#stick')).toBeVisible()
-    await page.touchscreen.tap(167, 394)
-    await expect(page.locator('#inspect h1')).toHaveText('Hard Stop')
-    await expect(page.locator('#case')).not.toHaveClass('flipped')
-    await page.locator('#case').tap()
-    await expect(page.locator('#case')).toHaveClass('flipped')
-    await page.locator('#return').tap()
-    await expect(page.locator('#inspect')).toBeHidden()
+    await expect(page.locator('#previewSignIn')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#stick')).toBeHidden()
+    await page.locator('#previewSignIn').tap()
+    await expect(page.getByRole('dialog', { name: 'Sign in with Plex' })).toBeVisible()
   })
 })
 
@@ -177,12 +168,14 @@ test('can still browse and inspect movies without WebGL', async ({ page }) => {
       return original.call(this, type, ...args)
     }
   })
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
-  await expect(page.locator('#previewSignIn')).toBeVisible()
+  await mock(page, undefined, true)
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
   await openCatalog(page)
-  await expect(page.locator('#results button')).toHaveCount(12)
   await page.locator('#results button').first().click()
-  await expect(page.locator('#inspect h1')).toHaveText('Night Shift')
+  await expect(page.locator('#inspect h1')).toHaveText('Feature 1')
+  await page.getByText('Flip case').click()
+  await expect(page.locator('.synopsis')).toHaveText('Test summary')
 })
 
 test('reduced motion hides the shoppers until enabled', async ({ page }) => {

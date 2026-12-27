@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import { openCatalog } from './catalog'
 import { localHost } from '../src/plex'
 import { timestamp } from '../src/viewing'
-import { devices, mock, start } from './plex-mock'
+import { devices, mock } from './plex-mock'
 
 test('localHost classifies CGNAT, IPv4-mapped IPv6, multicast, and intranet hosts as local', () => {
   const hex = 'a'.repeat(32)
@@ -63,21 +63,11 @@ test('built CSP header enforces without console errors or violations', async ({ 
     if (msg.type() === 'error' && /Content Security Policy/i.test(msg.text()))
       violations.push(msg.text())
   })
-  await page.route(start, (route) =>
-    route.fulfill({
-      path: 'dist/index.html',
-      contentType: 'text/html',
-      headers: { 'Content-Security-Policy': csp },
-    }),
-  )
-  await page.goto(start)
-  await expect(page.locator('#previewSignIn')).toBeVisible()
-  if (await page.locator('#previewBrowse').isVisible()) {
-    await openCatalog(page)
-    await page.locator('#results button').first().click()
-  } else {
-    await page.mouse.click(665, 415)
-  }
+  await mock(page, undefined, true, { 'Content-Security-Policy': csp })
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await openCatalog(page)
+  await page.locator('#results button').first().click()
   await expect(page.locator('#inspect')).toBeVisible()
   await page.getByText('Flip case').click()
   await expect(page.locator('#case')).toHaveClass('flipped')

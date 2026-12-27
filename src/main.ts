@@ -33,6 +33,8 @@ import {
   categoryDestinations,
   crossingZ,
   findGenreSpot,
+  fixtures,
+  laneX,
   primaryCategory,
   randomGenreSpot,
   type CategoryDestination,
@@ -145,6 +147,7 @@ function bindBackdropClose(dialog: HTMLDialogElement) {
 
 async function start() {
   const brand = el<HTMLImageElement>('#loading .brand')
+  const home = el('header .brand')
   const roomView = el('#store')
   const welcome = el('#welcome')
   const loading = el('#loading')
@@ -300,8 +303,7 @@ async function start() {
   function setupPlex() {
     setupAccount(
       (next) => {
-        roomView.classList.remove('demo-preview')
-        welcome.hidden = true
+        const enteringFromPreview = !collection.connection
         el<HTMLDialogElement>('#travel').close()
         clerkDialog.close()
         store?.dispose()
@@ -321,6 +323,11 @@ async function start() {
           library.setInvite(invite)
           invite = undefined
         }
+        welcome.hidden = true
+        roomView.classList.remove('demo-preview')
+        canvas.inert = !context
+        home.inert = false
+        if (enteringFromPreview && context && !library.active()) canvas.focus()
       },
       (changed) => {
         library.update(changed)
@@ -350,21 +357,17 @@ async function start() {
     )
   }
   function openStore() {
-    setupPlex()
     welcome.hidden = !!collection.connection
     loading.hidden = true
+    setupPlex()
   }
   if (!context) {
     roomView.classList.add('no-webgl')
-    el('#previewHint').hidden = true
     el('#previewFallback').hidden = false
-    const previewBrowse = el('#previewBrowse')
-    previewBrowse.hidden = false
-    previewBrowse.onclick = () => library.browse(false)
     el('#account').addEventListener('close', () => {
       if (collection.connection && !library.active()) library.browse(false)
     })
-    el('.brand').onclick = () => library.browse(false)
+    home.onclick = () => library.browse(false)
     openStore()
     return
   }
@@ -588,7 +591,7 @@ async function start() {
 
   resize()
   window.addEventListener('resize', resize)
-  el('.brand').onclick = () => {
+  home.onclick = () => {
     initialGenre = undefined
     reset()
   }
@@ -722,16 +725,14 @@ async function start() {
   stick.onlostpointercapture = release
 
   window.addEventListener('keydown', (e) => {
-    if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
+    if (!collection.connection || library.active() || e.ctrlKey || e.altKey || e.metaKey) return
     const k = movementKey(e)
     if (e.key === '/') {
-      if (!collection.connection) return
       e.preventDefault()
       library.browse(false)
       return
     }
     if (k === 'm') {
-      if (!collection.connection) return
       e.preventDefault()
       initialGenre = undefined
       showMap()
@@ -828,11 +829,24 @@ async function start() {
     rafId = 0
   let samples = 0,
     elapsed = 0
+  let tourAngle = 0
+
+  function walkPreview(dt: number) {
+    // Circle the New Releases island using the clear side and crossing lanes.
+    const { x, z } = fixtures[0]
+    tourAngle = (tourAngle + dt * 0.22) % (2 * Math.PI)
+    const nextX = x + laneX * Math.sin(tourAngle)
+    const nextZ = z + (crossingZ - z) * Math.cos(tourAngle)
+    store?.move(camera.position, nextX - camera.position.x, nextZ - camera.position.z)
+    yaw = Math.atan2(camera.position.x - x, camera.position.z - z)
+    dirty = true
+  }
 
   function needsLoop() {
     if (contextLost || document.hidden) return false
     if (dirty) return true
     if (library.active()) return false
+    if (!collection.connection) return !prefs.reducedMotion || showPeople
     return showPeople || keys.size > 0 || joy.lengthSq() > 0 || gamepadsConnected > 0
   }
   schedule = () => {
@@ -864,16 +878,15 @@ async function start() {
     redraw()
   })
 
-  function frame(t: number) {
-    rafId = 0
-    if (contextLost) return
-    const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
-    last = t
+  function walkPlayer(dt: number) {
     const gp = pollGamepad()
-    if (library.active() && (hover || hoverClerk || keys.size || joy.lengthSq())) {
-      keys.clear()
-      release()
-      highlight()
+    if (library.active()) {
+      if (hover || hoverClerk || keys.size || joy.lengthSq()) {
+        keys.clear()
+        release()
+        highlight()
+      }
+      return
     }
     const dx = axis('d', 'a') + joy.x + gp.dx,
       dz = axis('s', 'w') + joy.y + gp.dz
@@ -910,7 +923,16 @@ async function start() {
         }
       }
     }
-    if (!document.hidden && !library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
+  }
+
+  function frame(t: number) {
+    rafId = 0
+    if (contextLost || document.hidden) return
+    const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
+    last = t
+    if (collection.connection) walkPlayer(dt)
+    else if (!prefs.reducedMotion && !library.active()) walkPreview(dt)
+    if (!library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
       store?.animate(Math.max(0, Math.min(0.12, (t - lastShopperFrame) / 1000)), camera.position, true)
       lastShopperFrame = t
       dirty = true
@@ -925,6 +947,7 @@ async function start() {
   }
 
   reset()
+  if (!prefs.reducedMotion) walkPreview(0)
   frame(performance.now())
   // Start network timeouts after WebGL has finished compiling the initial scene.
   openStore()

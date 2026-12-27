@@ -26,7 +26,12 @@ const devices = [
     connections: [{ uri: 'https://home.example', local: true }],
   },
 ]
-async function mock(page: Page, resources: unknown[] = devices, singleLibrary = false) {
+async function mock(
+  page: Page,
+  resources: unknown[] = devices,
+  singleLibrary = false,
+  documentHeaders?: Record<string, string>,
+) {
   const requests: { host: string; path: string; token?: string }[] = []
 
   await page.route('**/*', async (route) => {
@@ -37,7 +42,11 @@ async function mock(page: Page, resources: unknown[] = devices, singleLibrary = 
         body: `<script>location.replace(new URLSearchParams(location.hash.slice(2)).get('forwardUrl'))</script>`,
       })
     if (url.origin === new URL(start).origin && url.pathname === '/')
-      return route.fulfill({ path: 'dist/index.html', contentType: 'text/html' })
+      return route.fulfill({
+        path: 'dist/index.html',
+        contentType: 'text/html',
+        headers: documentHeaders,
+      })
     if (url.origin === new URL(start).origin && url.pathname === '/discovery.json') return route.abort()
     const path = url.pathname
     const token = route.request().headers()['x-plex-token']

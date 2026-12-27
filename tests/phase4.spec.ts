@@ -156,16 +156,7 @@ test('normalizeGuid and matchPopularInLibrary handle modern, legacy GUIDs, title
   ])
 })
 
-test('guest preview labels featured movies and TV and falls back to fictional movies if artwork fails', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      if (type === 'webgl2') return null
-      return original.call(this, type, ...args)
-    }
-  })
+test('the welcome tour credits featured artwork and falls back when artwork fails', async ({ page }) => {
   const posterUrl = 'https://image.tmdb.org/t/p/w342/dune.jpg'
   const untrustedPosterUrl = 'https://foreign.example/poster.jpg'
   let posterWorks = true
@@ -204,28 +195,14 @@ test('guest preview labels featured movies and TV and falls back to fictional mo
 
   await page.goto(start)
   await expect(page.locator('#posterCredit')).toBeVisible()
-  await page.getByRole('button', { name: 'Browse the preview' }).click()
-  await expect(page.getByRole('dialog', { name: 'Featured Movies & TV' })).toBeVisible()
-  await expect(page.locator('#results button')).toHaveCount(3)
-  await expect(page.getByRole('button', { name: /Severance/ })).toBeVisible()
   expect(posterRequests).toBeGreaterThan(0)
-  await page.getByRole('button', { name: /Project Hail Mary/ }).click()
-  const details = page.getByRole('dialog', { name: 'Title details' })
-  await expect(details.getByRole('heading')).toHaveText('Project Hail Mary')
-  await page.getByText('Flip case').click()
-  await expect(page.locator('.synopsis')).toHaveText('Solo astronaut mission.')
-  await expect(page.locator('#save')).toBeHidden()
-  await expect(page.locator('#tapeSignIn')).toBeVisible()
 
   posterWorks = false
+  posterRequests = 0
   await page.reload()
   await expect(page.locator('#previewSignIn')).toBeVisible()
   await expect(page.locator('#posterCredit')).toBeHidden()
-  await page.getByRole('button', { name: 'Browse the preview' }).click()
-  await expect(page.getByRole('dialog', { name: 'Preview movies' })).toBeVisible()
-  await expect(page.locator('#results button')).toHaveCount(12)
-  await expect(page.locator('#results')).toContainText('Hard Stop')
-  await expect(page.locator('#results')).not.toContainText('Project Hail Mary')
+  expect(posterRequests).toBeGreaterThan(0)
   expect(untrustedRequests).toBe(0)
 })
 

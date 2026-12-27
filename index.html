@@ -13,12 +13,14 @@
       <canvas
         id="world"
         tabindex="0"
+        inert
         aria-label="Video store. Use WASD to move, arrow keys to look, and Enter to pick up the case in front of you."
       ></canvas>
       <div class="shade"></div>
       <header>
         <button
           class="brand"
+          inert
           aria-label="Jungle Video, return to New Releases"
           title="Return to New Releases"
         >
@@ -89,13 +91,15 @@
         <span class="plex-controls">Drag to look · Tap a case</span>
       </div>
       <section id="welcome" aria-labelledby="welcomeTitle" hidden>
-        <h1 id="welcomeTitle">Your Plex library in a video store</h1>
-        <p id="previewHint">Look around and pick up a case.</p>
-        <p id="previewFallback" hidden>The 3D store needs WebGL 2. You can still browse the preview.</p>
+        <h1 id="welcomeTitle">Hey, movie lover.</h1>
+        <p>
+          Come on in! Sign in to browse your Plex servers like it’s Friday night in the ’90s. Wander the
+          aisles check out some movies, and start playing them directly from here.
+        </p>
+        <p id="previewFallback" hidden>After signing in, you can browse your library in the catalog.</p>
         <button id="previewSignIn" type="button" class="plex-cta">
           Sign in with Plex<i data-lucide="chevron-right"></i>
         </button>
-        <button id="previewBrowse" type="button" hidden>Browse the preview</button>
         <a
           id="posterCredit"
           href="https://www.themoviedb.org/"

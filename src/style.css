@@ -68,6 +68,9 @@ label svg,
     linear-gradient(#05081e4d, transparent 11%, transparent 74%, #05092066),
     radial-gradient(ellipse 78% 82%, transparent 54%, #02031861);
 }
+.demo-preview .shade {
+  background-color: rgb(48 48 48 / 60%);
+}
 header {
   position: absolute;
   top: 0;
@@ -205,56 +208,59 @@ kbd {
   font-weight: 600;
 }
 #store.demo-preview .plex-controls,
+#store.demo-preview #touchControls,
 .no-webgl #touchControls {
   display: none;
 }
 #welcome {
   position: absolute;
-  right: 32px;
-  bottom: 30px;
-  width: min(340px, calc(100vw - 48px));
-  padding: 20px;
-  background: #0b1428f2;
+  left: 32px;
+  bottom: 32px;
+  width: min(400px, calc(100% - 64px));
+  max-height: calc(100% - 112px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 24px;
+  background: linear-gradient(150deg, #182744f5, #0b1428fa 66%);
   border: var(--line);
   border-top: 3px solid var(--gold);
   border-radius: 16px;
-  box-shadow: 0 10px 32px #02051180;
+  box-shadow: 0 14px 40px #02051199;
 }
 #welcome h1 {
-  font-size: clamp(19px, 2.1vw, 26px);
-  line-height: 1.15;
+  font-size: clamp(29px, 3vw, 42px);
+  line-height: 1.05;
 }
 #welcome p {
-  margin: 8px 0 14px;
+  margin: 12px 0 20px;
   color: #d6ddee;
+  line-height: 1.45;
 }
 #welcome .plex-cta {
   width: 100%;
   min-height: 48px;
   font-size: 17px;
 }
-#previewBrowse,
 #posterCredit {
-  display: inline-flex;
+  display: block;
   color: #c7d4ee;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-#previewBrowse {
-  margin-top: 8px;
-  min-height: 44px;
-}
-#posterCredit {
-  display: block;
   margin-top: 10px;
   width: fit-content;
   font-size: 13px;
+}
+.no-webgl #posterCredit {
+  display: none;
 }
 .no-webgl {
   background: #0b1328;
 }
 .no-webgl #welcome {
-  inset: 50% auto auto 50%;
+  top: 50%;
+  left: 50%;
+  bottom: auto;
   transform: translate(-50%, -50%);
 }
 #loading[hidden],
@@ -489,20 +495,10 @@ h1 {
     width: 148px;
   }
   #welcome {
-    right: 16px;
-    bottom: 20px;
-    width: min(320px, calc(100vw - 148px));
-    padding: 12px;
-  }
-  .no-webgl #welcome {
-    width: min(320px, calc(100vw - 32px));
-  }
-  #welcome .plex-cta {
-    padding: 0 8px;
-    font-size: 15px;
-  }
-  #welcome .plex-cta svg {
-    display: none;
+    left: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: min(400px, calc(100% - 32px));
+    padding: 18px;
   }
   nav {
     gap: 6px;
