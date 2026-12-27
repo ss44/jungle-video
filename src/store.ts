@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as art from './art'
 import { shoppers, type ShopperObstacle } from './shoppers'
+import { dressClerk } from './clerk'
 import { featured } from './catalog'
 import type { Collection } from './collection'
 import { matchPopularInLibrary } from './discovery'
@@ -24,12 +25,20 @@ import {
   sectionSize,
   spacing,
 } from './floor'
-import { concessionHeaders, hasPairedBack, stockConcessionSlot } from './concessions'
+import {
+  concessionHeaders,
+  hasPairedBack,
+  popcornMarqueeY,
+  stockConcessionSlot,
+  stockPopcornStation,
+} from './concessions'
 import {
   Layout,
   aislePillars,
   demoLayout,
   floorPlan,
+  popcornStations,
+  popcornStationSize,
   selectPopularPosters,
   type DemoFloorplanStyle,
   type DemoSection,
@@ -55,6 +64,7 @@ let cachedSurfaces:
       oak: T.CanvasTexture
       ceiling: T.CanvasTexture
       concessions: T.CanvasTexture[]
+      popcornSign: T.CanvasTexture
     }
   | undefined
 
@@ -65,6 +75,7 @@ function surfaces(brand: HTMLImageElement, server?: string) {
     oak: art.wood(),
     ceiling: art.ceiling(),
     concessions: concessionHeaders.map((label) => art.marquee(label, true, 0.5)),
+    popcornSign: art.marquee('FREE POPCORN', true, 0.5),
   }
   return {
     ...cachedSurfaces,
@@ -398,19 +409,35 @@ function buildAisle(
   }
 
   function addClerk(desk: T.Group) {
-    // Friendly retro clerk behind the counter (vest, name tag, counter details).
-    const clerk = box(desk, 0, 1.38, -0.45, 0.44, 0.56, 0.28, '#17377f')
-    box(desk, 0, 1.38, -0.3, 0.18, 0.54, 0.02, '#ffcf39')
-    box(desk, -0.11, 1.48, -0.29, 0.1, 0.06, 0.02, '#fff5d8')
-    box(desk, 0, 1.82, -0.45, 0.3, 0.32, 0.28, '#d79e78')
-    box(desk, 0, 1.98, -0.47, 0.33, 0.12, 0.32, '#2a1d24')
-    // Return slot & candy / membership card stand on the counter.
+    const clerk = group(desk.position.x, 0, desk.position.z + returnsDesk.depth / 2 + 0.44, pi)
+    dressClerk(clerk, box)
+    clerk.traverse((part) => {
+      if (!(part instanceof T.Mesh)) return
+      clerkTargets.push(part)
+      blockers.push(part)
+    })
+    obstacle(clerk, 0.74, 0.6)
+  }
+
+  const stations = popcornStations(plan)
+  for (const { x, z, angle } of stations) {
+    const station = group(x, 0, z, angle)
+    const { width, depth } = popcornStationSize
+    obstacle(station, width, depth)
+    blockers.push(...stockPopcornStation(box, station))
+    plane(station, 0, popcornMarqueeY, depth / 2 + 0.004, width - 0.12, 0.205, shared.popcornSign)
+  }
+  function behindPopcorn(wall: T.Group, slot: number) {
+    const x = wall.position.x + slot * Math.cos(wall.rotation.y)
+    const z = wall.position.z - slot * Math.sin(wall.rotation.y)
+    return stations.some((station) => Math.hypot(x - station.x, z - station.z) < 1.23)
+  }
+
+  function stockReturnsCounter(desk: T.Group) {
     box(desk, -0.65, 1.24, 0.32, 0.52, 0.16, 0.26, '#0d1936')
     box(desk, -0.65, 1.27, 0.46, 0.34, 0.05, 0.02, '#ffcf39')
     box(desk, 0.65, 1.26, 0.34, 0.42, 0.2, 0.24, '#e04f3d')
     box(desk, 0.65, 1.34, 0.34, 0.38, 0.07, 0.22, '#ffcf39')
-    clerk.userData.clerk = true
-    clerkTargets.push(clerk)
   }
 
   const floor = collection.floor
@@ -508,7 +535,7 @@ function buildAisle(
     const chosenPosters = popularity.forAisle(items, posterSlots.length)
     chosenPosters.forEach((posterId, idx) => {
       const slot = posterSlots[idx]
-      if (slot) wallPoster(slot.wall, slot.x, 1.48, posterId)
+      if (slot && !behindPopcorn(slot.wall, slot.x)) wallPoster(slot.wall, slot.x, 1.48, posterId)
     })
     for (const { x, z, width, depth } of aislePillars(plan.style, plan.racks.length))
       pillar(x, z, width, depth, top)
@@ -659,7 +686,7 @@ function buildAisle(
       const posters = popularity.forSection(source, slotsForBucket.length)
       posters.forEach((posterId, idx) => {
         const slot = slotsForBucket[idx]
-        if (slot) wallPoster(slot.wall, slot.x, 1.48, posterId)
+        if (slot && !behindPopcorn(slot.wall, slot.x)) wallPoster(slot.wall, slot.x, 1.48, posterId)
       })
     })
     // A suspended fascia above the shelves at the back of the store.
@@ -793,8 +820,8 @@ function buildAisle(
     })
     const desk = group(returnsDesk.x, 0, returnsDesk.z, pi)
     obstacle(desk, returnsDesk.width, returnsDesk.depth)
-    blockers.push(box(desk, 0, 0.55, 0, returnsDesk.width, 1.1, 1.2, blue))
-    blockers.push(box(desk, 0, 1.1, 0, 5.08, 0.12, 1.32, oak))
+    blockers.push(box(desk, 0, 0.55, 0, returnsDesk.width, 1.1, returnsDesk.depth - 0.1, blue))
+    blockers.push(box(desk, 0, 1.1, 0, returnsDesk.width + 0.08, 0.12, returnsDesk.depth + 0.02, oak))
     header(desk, 'RETURNS', 2.38, 0.45, 0.65, 1.22)
     for (const x of [-1.6, 1.6]) {
       blockers.push(box(desk, x, 1.45, 0, 0.7, 0.59, 0.68, '#bcb29b', plastic))
@@ -802,10 +829,11 @@ function buildAisle(
       box(desk, x, 1.45, 0.383, 0.5, 0.382, 0.02, '#1c605f', plastic)
       box(desk, x, 1.19, 0.46, 0.72, 0.065, 0.27, '#d5cbb6')
     }
+    stockReturnsCounter(desk)
     addClerk(desk)
     if (shared.brand.naturalWidth) {
       const logo = art.paint(640, 160, (c) => c.drawImage(shared.brand, 0, 0, 640, 160))
-      wash(desk, 0, 2.13, -0.82, 3.4, 0.85, 'white', 1, logo)
+      wash(desk, 0, 2.42, returnsDesk.z - demoSize / 2 + 0.17, 3.4, 0.85, 'white', 1, logo)
     }
   }
   bakeStaticGeometry(scene)
@@ -848,6 +876,7 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     shared.ceiling,
     shared.neon,
     ...shared.concessions,
+    shared.popcornSign,
   ])
   const parts = new Map<
     number,

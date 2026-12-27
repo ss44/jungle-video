@@ -15,6 +15,8 @@ import {
   aislePillars,
   demoFloorplans,
   plexFloorplans,
+  popcornStations,
+  popcornStationSize,
   type FloorplanStyle,
   type Pose,
 } from '../src/layout'
@@ -82,3 +84,47 @@ for (const [style, racks] of Object.entries(demoFloorplans)) {
     ])
   })
 }
+
+test('demo popcorn stations cover both ends of the store without crowding fixtures', () => {
+  const stations = popcornStations({ demo: true, exits: [] })
+  expect(stations).toHaveLength(2)
+  expect(stations.some(({ z }) => z < 0)).toBe(true)
+  expect(stations.some(({ z }) => z > 0)).toBe(true)
+
+  for (const racks of Object.values(demoFloorplans)) {
+    for (const station of stations) {
+      for (const fixture of [
+        returnsDesk,
+        shelf(fixtures[0], rackSize),
+        ...racks.map((pose) => shelf(pose, sectionSize)),
+      ]) {
+        const xGap = Math.abs(station.x - fixture.x) - (popcornStationSize.width + fixture.width) / 2
+        const zGap = Math.abs(station.z - fixture.z) - (popcornStationSize.depth + fixture.depth) / 2
+        expect(Math.max(xGap, zGap)).toBeGreaterThanOrEqual(0.9)
+      }
+    }
+  }
+})
+
+test('Plex popcorn stations tuck against a solid wall and leave both exit lanes clear', () => {
+  const exits = [
+    { x: -1, z: 0, aisle: 1 },
+    { x: 1, z: 0, aisle: 2 },
+    { x: 0, z: 1, aisle: 3 },
+    { x: 0, z: -1, aisle: 4 },
+  ]
+  for (const [i, exit] of exits.entries()) {
+    for (const roomExits of [[], [exit], ...exits.slice(i + 1).map((next) => [exit, next])]) {
+      const stations = popcornStations({ demo: false, exits: roomExits })
+      expect(stations).toHaveLength(1)
+      const [station] = stations
+      if (!station) throw Error('Missing popcorn station')
+      const sideways = Math.abs(Math.sin(station.angle)) > 0.5
+      const { width, depth } = popcornStationSize
+      const wall = sideways ? { x: Math.sign(station.x), z: 0 } : { x: 0, z: 1 }
+      expect(roomExits.some(({ x, z }) => x === wall.x && z === wall.z)).toBe(false)
+      expect(Math.abs(station.x - laneX) - (sideways ? depth : width) / 2).toBeGreaterThan(0.75)
+      expect(Math.abs(station.z - crossingZ) - (sideways ? width : depth) / 2).toBeGreaterThan(0.75)
+    }
+  }
+})

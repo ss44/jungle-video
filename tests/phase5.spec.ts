@@ -25,6 +25,24 @@ test('teleport map navigates shuffled demo sections and distant Plex aisles', as
   await expect(page.locator('#hint')).toHaveText('Hard Stop')
 })
 
+test('clicking the stationary clerk’s face opens a staff pick with shoppers hidden', async ({
+  page,
+}) => {
+  await openStore(page)
+  await expect(page.locator('#people')).toHaveAttribute('aria-pressed', 'false')
+
+  // Turn from New Releases toward the returns desk, then click above the clerk’s vest.
+  await page.mouse.move(350, 450)
+  await page.mouse.down()
+  await page.mouse.move(1048, 450)
+  await page.mouse.up()
+  await page.mouse.move(720, 353)
+  await expect(page.locator('#hint')).toHaveText('Ask the clerk for a pick')
+  await page.mouse.click(720, 353)
+  await expect(page.getByRole('dialog', { name: 'Jo’s Staff Pick' })).toBeVisible()
+  await expect(page.locator('#clerkQuote')).not.toBeEmpty()
+})
+
 test('clerk interaction, independent motion & sound settings, and larger labels work without removed UI', async ({
   page,
 }) => {

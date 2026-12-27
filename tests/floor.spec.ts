@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import * as T from 'three'
+import { dressClerk } from '../src/clerk'
 import { hasPairedBack, stockConcessionSlot } from '../src/concessions'
 import {
   Floor,
@@ -120,6 +121,25 @@ test('shopper obstacle resolution pushes shoppers clear of angled generated rack
   const pos = { x: 0, z: -0.38 }
   resolveShopperPosition(pos, [{ x: 0, z: -0.38, w: 3.16, d: 0.74, a: 0 }], 0.45)
   expect(Math.abs(pos.z + 0.38)).toBeGreaterThanOrEqual(0.74 / 2 + 0.44)
+})
+
+test('the clerk has planted feet and a full-height silhouette', () => {
+  const clerk = new T.Group()
+  const unitBox = new T.BoxGeometry()
+  dressClerk(clerk, (parent, x, y, z, width, height, depth, _color, geometry = unitBox) => {
+    const part = new T.Mesh(geometry)
+    part.position.set(x, y, z)
+    part.scale.set(width, height, depth)
+    parent.add(part)
+    return part
+  })
+  const bounds = new T.Box3().setFromObject(clerk, true)
+  expect(bounds.min.y).toBeCloseTo(0)
+  expect(bounds.max.y).toBeGreaterThan(1.8)
+  const soles = clerk.children.filter((part) => part.position.y < 0.032)
+  expect(soles).toHaveLength(2)
+  expect(soles[0]?.position.x).toBeLessThan(0)
+  expect(soles[1]?.position.x).toBeGreaterThan(0)
 })
 
 test('a shopper turns away from a blocking shelf and continues to the next stop', () => {
