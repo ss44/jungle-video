@@ -1,10 +1,10 @@
 # Jungle Video
 
-_Your Plex library, back on tape._
+_Your Plex library in a video store._
 
 [Enter Jungle Video](https://junglevideo.netlify.app/) · [Run locally](#run-and-test) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/jungle-video/actions/workflows/start-phase.yml)
 
-Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Before signing in, you can walk through the store, pick up a VHS case, and flip it to read the synopsis. The online preview stocks featured movies and series with real cover art. The portable build uses 12 fictional movies with original covers, and the online preview uses those tapes when artwork is unavailable.
+Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Before signing in, you can walk through the store, pick up a VHS case, and flip it to read the synopsis. The online preview stocks featured movies and TV shows with real cover art. The portable build uses 12 fictional movies with original covers, and the online preview uses those movies when artwork is unavailable.
 
 Sign in with Plex to stock the shelves with your own library and unlock search, My List, and the store controls.
 
@@ -15,9 +15,9 @@ Sign in with Plex to stock the shelves with your own library and unlock search, 
 1. Choose **Sign in with Plex**. On a trusted device, you can check **Remember me on this device** before choosing **Continue to Plex**. Plex opens in the same tab.
 2. Approve Jungle Video on Plex. Plex returns you to the store automatically. If your browser blocks tab storage, the app opens Plex separately and asks you to return manually.
 3. Choose an owned or shared server if you have more than one. Jungle Video automatically loads every accessible movie and TV library on that server. The loading indicator shows which library is loading and how many titles have arrived.
-4. Browse as soon as the first batch arrives. Walk between aisles, select the aisle number to open the directory, or search across libraries by title, year, genre or edition. Select **Find on shelf** on a tape to face its exact location. The wall sign shows your server name.
-5. Pick up a TV tape to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same session remembers the episode you picked.
-6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and tape. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
+4. Browse as soon as the first batch arrives. Walk between aisles, select the aisle number to open the directory, or search across libraries by title, year, genre or edition. Select **Find on shelf** in a title’s details to face its exact location. The wall sign shows your server name.
+5. Open a TV show to choose a season and episode. The store suggests the most recently started regular episode or the first unwatched one. Season zero appears as **Specials**. Reopening a show in the same session remembers the episode you picked.
+6. Open the movie or selected episode in **Plex Web** and start playback there. You may need to sign in again. Return to the original tab to find the same server, aisle and title. Mobile users can also try opening the movie or series in the Plex app. Use the web link for a specific episode or if the app doesn’t open.
 7. Select the server name to switch servers or sign out. Select the same server again to refresh the catalog or retry a library that failed.
 
 The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
