@@ -1,34 +1,32 @@
-import { test, expect, type Page } from '@playwright/test'
-import { pathToFileURL } from 'node:url'
-import { resolve } from 'node:path'
+import { test, expect } from '@playwright/test'
 import { mock } from './plex-mock'
 
-async function openStore(page: Page) {
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
-}
-
-test('teleport map navigates shuffled demo sections and distant Plex aisles', async ({ page }) => {
-  await openStore(page)
+test('teleport stays hidden in the preview and opens after connecting to Plex', async ({ page }) => {
+  await mock(page, undefined, true)
+  await page.locator('#account .close').click()
+  await expect(page.locator('#teleport')).toBeHidden()
   await page.keyboard.press('m')
-  const destinations = page.locator('#destinations button')
-  await expect(destinations).toHaveCount(7)
-  await expect(page.locator('#travel canvas')).toBeVisible()
-  await destinations.filter({ hasText: 'Action' }).click()
   await expect(page.locator('#travel')).toBeHidden()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('#inspect h1')).toHaveText(/Hard Stop|Night Shift|Raptor Island|Tidal Force/)
-  await page.keyboard.press('Escape')
-  await page.locator('#teleport').click()
-  await destinations.first().click()
-  await page.mouse.move(665, 415)
-  await expect(page.locator('#hint')).toHaveText('Hard Stop')
+
+  await page.locator('#previewSignIn').click()
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
+  await expect(page.locator('#welcome')).toBeHidden()
+  await expect(page.locator('#teleport')).toBeVisible()
+  await page.keyboard.press('m')
+  await expect(page.locator('#travel canvas')).toBeVisible()
+  await page.locator('#destinations button').filter({ hasText: 'Mystery' }).click()
+  await expect(page.locator('#travel')).toBeHidden()
 })
 
 test('clerk interaction, independent motion & sound settings, and larger labels work without removed UI', async ({
   page,
 }) => {
-  await openStore(page)
+  await mock(page, undefined, true)
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
 
   // Ask clerk for a pick and inspect the suggested tape.
   await page.locator('#askClerk').click()

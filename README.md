@@ -4,7 +4,9 @@ _Your Plex library, back on tape._
 
 [Enter Jungle Video](https://junglevideo.netlify.app/) · [Run locally](#run-and-test) · [Roadmap](docs/roadmap.md) · [Start a phase](https://github.com/ss44/jungle-video/actions/workflows/start-phase.yml)
 
-Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Walk through a ’90s rental store, pick up a VHS case, and flip it over to read the back. Three shoppers roam the aisles. Before signing in, the hosted store stocks current trending and coming-soon releases (falling back cleanly to 12 fictional offline movies with original cover artwork in portable or offline builds).
+Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Before signing in, you can walk through the store, pick up a VHS case, and flip it to read the synopsis. The online preview stocks featured movies and series with real cover art. The portable build uses 12 fictional movies with original covers, and the online preview uses those tapes when artwork is unavailable.
+
+Sign in with Plex to stock the shelves with your own library and unlock search, My List, and the store controls.
 
 ![The New Releases display inside Jungle Video](docs/store.png)
 
@@ -19,6 +21,8 @@ Jungle Video is a tribute to Jumbo Video, the Canadian video rental chain. Walk 
 7. Select the server name to switch servers or sign out. Select the same server again to refresh the catalog or retry a library that failed.
 
 The 3D store uses WebGL 2. Browsers without WebGL can still browse the searchable catalog. The shopper button toggles the three characters. They start hidden if reduced motion is enabled.
+
+Featured cover art is sourced from [The Movie Database (TMDB)](https://www.themoviedb.org/).
 
 ## Refreshing the shelves
 

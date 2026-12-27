@@ -13,7 +13,8 @@
       "network": "Max / Theatrical",
       "summary": "Paul Atreides unites with the Fremen on Arrakis while facing a choice between the love of his life and the fate of the known universe.",
       "guids": ["imdb://tt15239678", "tmdb://693134"],
-      "rank": 1
+      "rank": 1,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg"
     },
     {
       "stableId": "imdb://tt11280740",
@@ -26,7 +27,8 @@
       "network": "Apple TV+",
       "summary": "Employees at Lumon Industries undergo a surgical procedure separating their work and personal memories—until cracks appear in both worlds.",
       "guids": ["imdb://tt11280740", "tmdb://95396", "tvdb://371980"],
-      "rank": 2
+      "rank": 2,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg"
     },
     {
       "stableId": "imdb://tt31193180",
@@ -39,7 +41,8 @@
       "network": "Theatrical / Streaming",
       "summary": "Trying to leave their troubled lives behind, twin brothers return to their hometown in 1932 Mississippi only to discover an ancient evil waiting.",
       "guids": ["imdb://tt31193180", "tmdb://1233413"],
-      "rank": 3
+      "rank": 3,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/fWPgbnt2LSqkQ6cdQc0SZN9CpLm.jpg"
     },
     {
       "stableId": "imdb://tt9253284",
@@ -52,7 +55,8 @@
       "network": "Disney+",
       "summary": "In an era filled with danger and intrigue, Cassian Andor embarks on a path that turns a cynical thief into a cornerstone of the Rebellion.",
       "guids": ["imdb://tt9253284", "tmdb://83867", "tvdb://393189"],
-      "rank": 4
+      "rank": 4,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/khZqmwHQicTYoS7Flreb9EddFZC.jpg"
     },
     {
       "stableId": "imdb://tt29623480",
@@ -65,7 +69,8 @@
       "network": "Peacock / PVOD",
       "summary": "Shipwrecked on an uninhabited island, a service robot adapts to the harsh wilderness and unexpectedly becomes the adoptive guardian of an orphaned gosling.",
       "guids": ["imdb://tt29623480", "tmdb://1184918"],
-      "rank": 5
+      "rank": 5,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg"
     },
     {
       "stableId": "imdb://tt31938062",
@@ -78,7 +83,8 @@
       "network": "Max",
       "summary": "Follow a single grueling fifteen-hour shift inside a Pittsburgh trauma center as frontline staff juggle medical emergencies and personal crises.",
       "guids": ["imdb://tt31938062", "tmdb://250307", "tvdb://448002"],
-      "rank": 6
+      "rank": 6,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/kvFSpESyBZMjaeOJDx7RS3P1jey.jpg"
     },
     {
       "stableId": "imdb://tt20215234",
@@ -91,7 +97,8 @@
       "network": "Peacock / PVOD",
       "summary": "Tasked with running the secretive election of a new pope, Cardinal Lawrence uncovers a trail of secrets that could shake the Church.",
       "guids": ["imdb://tt20215234", "tmdb://974576"],
-      "rank": 7
+      "rank": 7,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/m5x8D0bZ3eKqIVWZ5y7TnZ2oTVg.jpg"
     },
     {
       "stableId": "imdb://tt23649128",
@@ -104,7 +111,8 @@
       "network": "Apple TV+",
       "summary": "A newly appointed Hollywood studio head tries to keep classic cinema alive while surviving nervous executives, demanding stars and box-office panic.",
       "guids": ["imdb://tt23649128", "tmdb://247767", "tvdb://439344"],
-      "rank": 8
+      "rank": 8,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/2c6ofLTa5CRfeQjVA1bWiYBdxQN.jpg"
     },
     {
       "stableId": "imdb://tt5040012",
@@ -117,7 +125,8 @@
       "network": "Peacock / PVOD",
       "summary": "A gothic tale of obsession between a haunted young woman in nineteenth-century Germany and the ancient vampire infatuated with her.",
       "guids": ["imdb://tt5040012", "tmdb://426063"],
-      "rank": 9
+      "rank": 9,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/d0B8xDdqBZlzlPEzES8lu5LlNQn.jpg"
     },
     {
       "stableId": "imdb://tt12637874",
@@ -130,7 +139,8 @@
       "network": "Prime Video",
       "summary": "Two centuries after the apocalypse, a sheltered Vault dweller ventures onto the irradiated surface of Los Angeles in search of her father.",
       "guids": ["imdb://tt12637874", "tmdb://106379", "tvdb://384820"],
-      "rank": 10
+      "rank": 10,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/c15BtJxCXMrISLVmysdsnZUPQft.jpg"
     }
   ],
   "comingSoon": [
@@ -141,11 +151,10 @@
       "year": "2026",
       "genre": "Sci-Fi / Adventure",
       "rating": "PG-13",
-      "runtime": "Coming Soon",
       "network": "Theatrical",
-      "releaseWindow": "Coming Soon · Theaters",
       "summary": "A lone astronaut wakes up aboard an interstellar spacecraft with no memory of his mission and only days to solve an extinction-level mystery.",
-      "guids": ["imdb://tt26743210", "tmdb://687163"]
+      "guids": ["imdb://tt26743210", "tmdb://687163"],
+      "posterUrl": "https://image.tmdb.org/t/p/w342/kWZ7RkvFqxjgmSzveIF4NwOG9qW.jpg"
     },
     {
       "stableId": "imdb://tt33764258",
@@ -154,24 +163,22 @@
       "year": "2026",
       "genre": "Adventure / Drama",
       "rating": "TBA",
-      "runtime": "Coming Soon",
       "network": "Theatrical",
-      "releaseWindow": "Coming Soon · IMAX",
       "summary": "A mythic epic chronicling Odysseus’s perilous decade-long voyage home across uncharted seas after the fall of Troy.",
-      "guids": ["imdb://tt33764258", "tmdb://1368337"]
+      "guids": ["imdb://tt33764258", "tmdb://1368337"],
+      "posterUrl": "https://image.tmdb.org/t/p/w342/5rhTDKUhPYvpdQIijFIs5VoWsON.jpg"
     },
     {
-      "stableId": "imdb://tt15239679",
+      "stableId": "imdb://tt31378509",
       "mediaType": "movie",
-      "title": "Dune: Messiah",
+      "title": "Dune: Part Three",
       "year": "2026",
       "genre": "Sci-Fi / Drama",
       "rating": "TBA",
-      "runtime": "Coming Soon",
       "network": "Theatrical",
-      "releaseWindow": "Coming Soon · Winter",
       "summary": "Twelve years into his reign as Emperor, Paul Atreides confronts the consequences of his holy war and a conspiracy closing in from every house.",
-      "guids": ["imdb://tt15239679"]
+      "guids": ["imdb://tt31378509", "tmdb://1170608"],
+      "posterUrl": "https://image.tmdb.org/t/p/w342/d43fvHQsIMa4kpyhKXw0haEJIvI.jpg"
     },
     {
       "stableId": "imdb://tt27497448",
@@ -182,9 +189,9 @@
       "rating": "TV-MA",
       "runtime": "Upcoming Series",
       "network": "HBO / Max",
-      "releaseWindow": "Coming Soon · HBO",
       "summary": "A century before Game of Thrones, a young hedge knight named Ser Duncan the Tall and his quick-witted squire Egg wander Westeros.",
-      "guids": ["imdb://tt27497448", "tmdb://224372"]
+      "guids": ["imdb://tt27497448", "tmdb://224372"],
+      "posterUrl": "https://image.tmdb.org/t/p/w342/k8yARbD9iYn2nRX2HvsopfKDN2r.jpg"
     }
   ],
   "popularMovies": [

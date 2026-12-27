@@ -1,4 +1,4 @@
-import { writePreLoginSaved, type Collection } from './collection'
+import type { Collection } from './collection'
 import type { Movie } from './catalog'
 import { matchPopularInLibrary, type DiscoveryTitle, type PopularMatch } from './discovery'
 import { createInviteLink, matchInviteInCollection, type ShelfInvite } from './invite'
@@ -28,17 +28,7 @@ export function fillDirectory(select: HTMLSelectElement, floor: Floor) {
 
 const pageSize = 48
 
-type LibraryTab =
-  | 'all'
-  | 'popular'
-  | 'continue'
-  | 'recent'
-  | 'collections'
-  | 'picks'
-  | 'trending'
-  | 'coming-soon'
-  | 'invite'
-  | 'list'
+type LibraryTab = 'all' | 'popular' | 'continue' | 'recent' | 'collections' | 'picks' | 'invite' | 'list'
 
 type SortMode = 'category-asc' | 'title-asc' | 'title-desc' | 'year-desc' | 'recent' | 'rating'
 
@@ -180,9 +170,7 @@ export function setupLibrary(
     updateLocation(id)
     const badgeParts: string[] = []
     if (isDiscoveryTitle(m)) {
-      if (m.category === 'coming-soon') badgeParts.push(m.releaseWindow ?? 'Coming Soon')
-      else badgeParts.push('Trending Across Networks')
-      if (m.network) badgeParts.push(m.network)
+      badgeParts.push(m.mediaType === 'show' ? 'Featured series' : 'Featured movie')
     } else if (isPlexMovie(m)) {
       if (m.offset > 0) badgeParts.push('In Progress')
       else if (m.watched) badgeParts.push('Watched')
@@ -203,7 +191,10 @@ export function setupLibrary(
     el('.synopsis').textContent = m.summary
     viewing.show(collection, id, nextDetail.signal)
     inspect.scrollTop = 0
-    for (const button of ['#prev', '#next']) el(button).hidden = order.length <= 1
+    const connected = !!collection.connection
+    el('#save').hidden = !connected
+    el('#tapeSignIn').hidden = connected
+    for (const button of ['#prev', '#next']) el(button).hidden = !connected || order.length <= 1
     flip(false, true)
     updateSaved()
     if (!inspect.open) inspect.showModal()
@@ -265,21 +256,7 @@ export function setupLibrary(
           ...(activeInvite ? ([['invite', 'Shared Invite']] as [LibraryTab, string][]) : []),
           ['list', 'My List'],
         ]
-      : collection.discovery
-        ? [
-            ['all', 'All'],
-            ['trending', 'Trending'],
-            ['coming-soon', 'Coming Soon'],
-            ...(activeInvite ? ([['invite', 'Shared Invite']] as [LibraryTab, string][]) : []),
-            ['list', 'My List'],
-          ]
-        : activeInvite
-          ? [
-              ['all', 'All'],
-              ['invite', 'Shared Invite'],
-              ['list', 'My List'],
-            ]
-          : []
+      : []
     tabsBar.hidden = !defs.length
     for (const [tab, label] of defs) {
       const btn = document.createElement('button')
@@ -301,16 +278,14 @@ export function setupLibrary(
 
   function updateLibraryChrome() {
     const isList = activeTab === 'list'
-    el('#field').hidden = isList
+    el('#field').hidden = isList || !collection.connection
     const titles: Record<LibraryTab, string> = {
-      all: collection.discovery ? 'Trending & Coming Soon' : 'Search tapes',
+      all: collection.connection ? 'Search tapes' : 'Preview tapes',
       popular: 'Most Popular',
       continue: 'Continue Watching',
       recent: 'Recently Added',
       collections: 'Collections',
       picks: 'Staff Picks',
-      trending: 'Trending Across Networks',
-      'coming-soon': 'Coming Soon',
       invite: activeInvite?.label ?? 'Shared Invite',
       list: 'My List',
     }
@@ -400,15 +375,6 @@ export function setupLibrary(
         return !!item && isSectionEnabled(item)
       })
       bannerText = `Shared invite “${activeInvite.label}” — showing ${baseIds.length} title${baseIds.length === 1 ? '' : 's'} available in your store. No Plex credentials or inaccessible titles are shared.`
-    } else if (collection.discovery && (activeTab === 'trending' || activeTab === 'coming-soon')) {
-      baseIds = enabledIds.filter((id) => {
-        const item = collection.items[id]
-        return item && isDiscoveryTitle(item) && item.category === activeTab
-      })
-      bannerText =
-        activeTab === 'coming-soon'
-          ? 'Upcoming releases arriving in theaters and streaming.'
-          : 'Currently trending movies and series across networks.'
     } else if (collection.connection) {
       const plexItems = collection.items
       if (activeTab === 'popular') {
@@ -552,13 +518,8 @@ export function setupLibrary(
         }
       } else if (isDiscoveryTitle(item)) {
         const note = document.createElement('small')
-        note.textContent = [
-          item.category === 'coming-soon' ? (item.releaseWindow ?? 'Coming Soon') : item.network,
-          item.year,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-        if (note.textContent) button.append(note)
+        note.textContent = item.year
+        if (item.year) button.append(note)
       }
       button.onclick = () => {
         order = matches
@@ -602,39 +563,35 @@ export function setupLibrary(
     updateDirectory()
     renderResults()
     if (!library.open) library.showModal()
-    if (activeTab === 'all') input.focus()
+    if (activeTab === 'all' && collection.connection) input.focus()
   }
 
   const toggle = () => flip(!el('#case').classList.contains('flipped'))
   const skip = (d: number) => {
-    if (order.length <= 1) return
+    if (!collection.connection || order.length <= 1) return
     const nextId = order[(order.indexOf(current) + d + order.length) % order.length]
     if (nextId !== undefined) openTape(nextId)
   }
   el('#flip').onclick = el('#case').onclick = toggle
   el('#save').onclick = () => {
+    if (!collection.connection) return
     const saved = collection.saved,
       id = key(current)
     if (id === undefined) return
     if (saved.has(id)) saved.delete(id)
     else saved.add(id)
     if (
-      collection.connection &&
       collection.saveList &&
       !saveFavorites(collection.connection.server.clientIdentifier, saved, collection.accountId)
     ) {
       el('#sessionNote').textContent = 'Browser storage is full. This change is saved for this tab only.'
     }
-    if (!collection.connection) writePreLoginSaved(saved)
     updateSaved()
   }
   clearListBtn.onclick = () => {
+    if (!collection.connection) return
     collection.saved.clear()
-    if (collection.connection) {
-      clearFavorites(collection.connection.server.clientIdentifier, collection.accountId)
-    } else {
-      writePreLoginSaved(collection.saved)
-    }
+    clearFavorites(collection.connection.server.clientIdentifier, collection.accountId)
     updateSaved()
     renderResults()
   }

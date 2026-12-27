@@ -94,9 +94,7 @@ async function mock(page: Page, resources: unknown[] = devices, singleLibrary = 
     return route.abort()
   })
   await page.goto(start)
-  await page.locator('#loading[hidden], #store.no-webgl').waitFor({ state: 'attached' })
-  if (await page.locator('#library').isVisible()) await page.locator('#library .close').click()
-  await page.locator('#plex').click()
+  await page.locator('#previewSignIn').click()
   return requests
 }
 

@@ -9,7 +9,7 @@
     <link rel="icon" href="/src/assets/mark.svg?inline" />
   </head>
   <body>
-    <main id="store">
+    <main id="store" class="demo-preview">
       <canvas
         id="world"
         tabindex="0"
@@ -27,7 +27,7 @@
             <img src="/src/assets/logo.svg?inline" alt="" />
           </picture>
         </button>
-        <nav>
+        <nav class="plex-controls">
           <button id="search" aria-label="Search tapes" title="Search tapes (/)">
             <i data-lucide="search"></i>
           </button>
@@ -55,17 +55,28 @@
         <button id="aisleNext" aria-label="Next aisle"><i data-lucide="chevron-right"></i></button>
       </div>
       <div id="stockStatus" role="status" hidden></div>
-      <button id="teleport" title="Teleport (M)" aria-label="Teleport">
+      <button id="teleport" class="plex-controls" title="Teleport (M)" aria-label="Teleport">
         <i data-lucide="map"></i><span>Teleport</span><kbd>M</kbd>
       </button>
-      <button id="askClerk" title="Ask the clerk for a pick" aria-label="Ask the clerk for a pick">
+      <button
+        id="askClerk"
+        class="plex-controls"
+        title="Ask the clerk for a pick"
+        aria-label="Ask the clerk for a pick"
+      >
         <i data-lucide="sparkles"></i><span>Ask clerk</span>
       </button>
-      <button id="people" aria-label="Show shoppers" aria-pressed="true" title="Hide shoppers">
+      <button
+        id="people"
+        class="plex-controls"
+        aria-label="Show shoppers"
+        aria-pressed="true"
+        title="Hide shoppers"
+      >
         <i data-lucide="users-round"></i>
       </button>
       <div id="hint" dir="auto" hidden></div>
-      <div id="controls">
+      <div id="controls" class="plex-controls">
         <span
           ><b class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></b
           >Move</span
@@ -75,15 +86,32 @@
       </div>
       <div id="touchControls">
         <div id="stick" aria-label="Move"><div></div></div>
-        <span>Drag to look · Tap a tape</span>
+        <span class="plex-controls">Drag to look · Tap a tape</span>
       </div>
+      <section id="welcome" aria-labelledby="welcomeTitle" hidden>
+        <h1 id="welcomeTitle">Your Plex library, on tape</h1>
+        <p id="previewHint">Look around and pick up a tape.</p>
+        <p id="previewFallback" hidden>The 3D store needs WebGL 2. You can still browse the tapes.</p>
+        <button id="previewSignIn" type="button" class="plex-cta">
+          Sign in with Plex<i data-lucide="chevron-right"></i>
+        </button>
+        <button id="previewBrowse" type="button" hidden>Browse preview tapes</button>
+        <a
+          id="posterCredit"
+          href="https://www.themoviedb.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+          >Cover art via TMDB</a
+        >
+      </section>
       <div id="notice" hidden>
         <span id="noticeText" role="status"></span>
         <button id="dismissNotice" type="button" aria-label="Dismiss" title="Dismiss">×</button>
       </div>
       <div id="loading">
         <img class="brand" src="/src/assets/logo.svg?inline" alt="Jungle Video" />
-        <p>Opening the store…</p>
+        <p role="status">Opening the store…</p>
         <progress aria-label="Opening the store"></progress>
       </div>
     </main>
@@ -325,7 +353,8 @@
           <div class="meta" dir="auto"></div>
           <div class="actions">
             <button id="flip"><i data-lucide="rotate-3d"></i><span>Flip case</span></button
-            ><button id="save"><i data-lucide="bookmark"></i><span>Add to list</span></button>
+            ><button id="save" hidden><i data-lucide="bookmark"></i><span>Add to list</span></button>
+            <button id="tapeSignIn" type="button" class="plex-cta" hidden>Sign in with Plex</button>
           </div>
           <button id="locate" hidden></button>
           <section id="viewing" hidden aria-label="Watch options">

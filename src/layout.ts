@@ -151,15 +151,15 @@ export function demoLayout(collection?: Collection, random = Math.random): DemoL
       collection.order.filter((id) => pattern.test(collection.items[id]?.genre ?? ''))
     const fallback = collection.order.length ? collection.order : [0]
     raw = [
-      { label: 'Coming Soon', ids: comingSoonIds.length ? comingSoonIds : [...fallback] },
-      { label: 'Trending TV', ids: showIds.length ? showIds : [...fallback] },
+      { label: 'Spotlight', ids: comingSoonIds.length ? comingSoonIds : [...fallback] },
+      { label: 'Featured TV', ids: showIds.length ? showIds : [...fallback] },
       {
         label: 'Sci-Fi & Horror',
         ids: byGenre(/sci-fi|horror|thriller/i).length
           ? byGenre(/sci-fi|horror|thriller/i)
           : [...fallback],
       },
-      { label: 'Trending Movies', ids: movieIds.length ? movieIds : [...fallback] },
+      { label: 'Featured Movies', ids: movieIds.length ? movieIds : [...fallback] },
       {
         label: 'Adventure',
         ids: byGenre(/adventure|action|fantasy/i).length

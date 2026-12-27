@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openCatalog } from './catalog'
+import { mock } from './plex-mock'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -29,8 +30,24 @@ test('Jungle Video branding works in the portable store and at narrow widths', a
   await expect(page.getByRole('button', { name: 'Sign in with Plex' })).toBeInViewport({ ratio: 1 })
 })
 
-test('pick up a tape, read it, save it, and retrieve it after a reload', async ({ page }) => {
+test('preview lets guests pick up and read a fictional tape with a Plex sign-in prompt', async ({
+  page,
+}) => {
   await openStore(page)
+  await expect(page.locator('#previewSignIn')).toBeVisible()
+  for (const control of [
+    '#search',
+    '#list',
+    '#openSettings',
+    '#screen',
+    '#controls',
+    '#askClerk',
+    '#people',
+  ]) {
+    await expect(page.locator(control)).toBeHidden()
+  }
+  await page.keyboard.press('/')
+  await expect(page.locator('#library')).toBeHidden()
   await page.mouse.move(665, 415)
   await expect(page.locator('#hint')).toHaveText('Hard Stop')
   await page.mouse.click(665, 415)
@@ -38,16 +55,12 @@ test('pick up a tape, read it, save it, and retrieve it after a reload', async (
   await page.getByText('Flip case').click()
   await expect(page.locator('.back')).toHaveAttribute('aria-hidden', 'false')
   await expect(page.locator('.synopsis')).toContainText('explosives')
-  await page.getByText('Add to list').click()
+  await expect(page.locator('#save')).toBeHidden()
+  await expect(page.locator('#next')).toBeHidden()
+  await expect(page.locator('#tapeSignIn')).toBeVisible()
   await page.getByText('Put back', { exact: true }).click()
   await expect(page.locator('#inspect')).not.toBeVisible()
-  await page.reload()
-  await page.locator('#list').click()
-  await page.locator('#results button').click()
-  await expect(page.locator('#inspect h1')).toHaveText('Hard Stop')
-  await page.getByText('In my list').click()
-  await page.keyboard.press('Escape')
-  await expect(page.locator('#results')).toContainText('Pick up a tape')
+  await expect(page.locator('#previewSignIn')).toBeVisible()
 })
 
 test('a wall poster highlights and opens its matching cassette for inspection', async ({ page }) => {
@@ -79,15 +92,31 @@ test('a wall poster highlights and opens its matching cassette for inspection', 
 })
 
 test('browse by genre, flip with the keyboard and navigate matches', async ({ page }) => {
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await mock(page, undefined, true)
+  await page.route('**/library/sections/1/all?*', (route) =>
+    route.fulfill({
+      json: {
+        MediaContainer: {
+          Metadata: [
+            { ratingKey: '10', title: 'Deep Signal', Genre: [{ tag: 'Sci-Fi' }] },
+            { ratingKey: '11', title: 'The Hollow', Genre: [{ tag: 'Horror' }] },
+            { ratingKey: '12', title: 'Cursed', Genre: [{ tag: 'Horror' }] },
+          ],
+        },
+      },
+    }),
+  )
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
   await openCatalog(page)
-  await expect(page.locator('#results button')).toHaveCount(12)
+  await expect(page.locator('#results button')).toHaveCount(3)
   await page.getByRole('searchbox').fill('horror')
   await expect(page.locator('#results button')).toHaveCount(2)
   await page.getByText('The Hollow', { exact: true }).click()
   await page.keyboard.press('f')
   await expect(page.locator('#case')).toHaveClass('flipped')
-  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
   await expect(page.locator('#inspect h1')).toHaveText('Cursed')
   await expect(page.locator('#case')).not.toHaveClass('flipped')
   await page.keyboard.press('Escape')
@@ -144,13 +173,18 @@ test('can still browse and inspect movies without WebGL', async ({ page }) => {
     }
   })
   await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await expect(page.locator('#previewSignIn')).toBeVisible()
+  await openCatalog(page)
   await expect(page.locator('#results button')).toHaveCount(12)
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText('Night Shift')
 })
 
 test('reduced motion hides the shoppers until enabled', async ({ page }) => {
-  await openStore(page)
+  await mock(page, undefined, true)
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
   const people = page.getByRole('button', { name: 'Show shoppers' })
   await expect(people).toHaveAttribute('aria-pressed', 'false')
   await people.click()

@@ -717,12 +717,13 @@ export function setupAccount(
     servers(true)
   }
 
-  el('#plex').onclick = () => {
-    panel.showModal()
+  function openAccount() {
+    if (!panel.open) panel.showModal()
     notice.hidden = true
     if (token) servers()
     else login()
   }
+  el('#plex').onclick = el('#previewSignIn').onclick = el('#tapeSignIn').onclick = openAccount
   dismissNotice.onclick = () => {
     notice.hidden = true
   }

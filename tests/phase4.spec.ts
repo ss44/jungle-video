@@ -156,55 +156,73 @@ test('normalizeGuid and matchPopularInLibrary handle modern, legacy GUIDs, title
   ])
 })
 
-test('pre-login store loads trending and coming-soon titles with stable My List keys and offline fallback', async ({
+test('guest preview shows real covers and synopses, then uses fictional tapes if artwork fails', async ({
   page,
 }) => {
-  await page.route('**/*', async (route) => {
-    const url = new URL(route.request().url())
-    if (url.origin === 'https://store.example' && url.pathname === '/')
-      return route.fulfill({ path: 'dist/index.html', contentType: 'text/html' })
-    if (url.origin === 'https://store.example' && url.pathname === '/discovery.json')
-      return route.fulfill({ json: sampleFeed })
-    if (url.origin === 'https://store.example' && url.pathname === '/posters/dune2.webp')
-      return route.fulfill({ path: 'src/assets/covers-1.webp', contentType: 'image/webp' })
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (type === 'webgl2') return null
+      return original.call(this, type, ...args)
+    }
+  })
+  const posterUrl = 'https://image.tmdb.org/t/p/w342/dune.jpg'
+  const untrustedPosterUrl = 'https://foreign.example/poster.jpg'
+  let posterWorks = true
+  let posterRequests = 0
+  let untrustedRequests = 0
+  await page.route(start, (route) =>
+    route.fulfill({ path: 'dist/index.html', contentType: 'text/html' }),
+  )
+  await page.route('**/discovery.json', (route) =>
+    route.fulfill({
+      json: {
+        ...sampleFeed,
+        trending: sampleFeed.trending.map((item) => ({ ...item, posterUrl })),
+        comingSoon: sampleFeed.comingSoon.map((item) => ({
+          ...item,
+          posterUrl: posterWorks ? posterUrl : untrustedPosterUrl,
+        })),
+      },
+    }),
+  )
+  await page.route(posterUrl, (route) => {
+    expect(route.request().headers()['x-plex-token']).toBeUndefined()
+    posterRequests++
+    return posterWorks
+      ? route.fulfill({
+          path: 'src/assets/covers-1.webp',
+          contentType: 'image/webp',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        })
+      : route.fulfill({ status: 404 })
+  })
+  await page.route(untrustedPosterUrl, (route) => {
+    untrustedRequests++
     return route.abort()
   })
 
   await page.goto(start)
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
-
-  await page.locator('#search').click()
-  await expect(page.locator('#libraryTabs button')).toHaveCount(4)
+  await expect(page.locator('#posterCredit')).toBeVisible()
+  await page.locator('#previewBrowse').click()
   await expect(page.locator('#results button')).toHaveCount(3)
-
-  // Filter Coming Soon tab and inspect release window badge.
-  await page.locator('#libraryTabs').getByRole('tab', { name: 'Coming Soon' }).click()
-  await expect(page.locator('#results button')).toHaveCount(1)
-  await page.locator('#results button').first().click()
+  expect(posterRequests).toBeGreaterThan(0)
+  await page.getByRole('button', { name: /Project Hail Mary/ }).click()
   await expect(page.locator('#inspect h1')).toHaveText('Project Hail Mary')
-  await expect(page.locator('#tapeBadge')).toContainText('Coming Soon · Spring')
-  await expect(page.locator('#tapeBadge')).toContainText('Theatrical')
-  await page.locator('#save').click()
-  const savedRaw = await page.evaluate(() => JSON.parse(localStorage.getItem('aisle95:list') || '[]'))
-  expect(savedRaw).toEqual(['imdb://tt26743210'])
+  await page.getByText('Flip case').click()
+  await expect(page.locator('.synopsis')).toHaveText('Solo astronaut mission.')
+  await expect(page.locator('#save')).toBeHidden()
+  await expect(page.locator('#tapeSignIn')).toBeVisible()
 
-  await page.locator('#return').click()
-  await page.locator('#library .close').click()
-
-  // Reload with rotated order in discovery.json and verify stable ID still finds Project Hail Mary in My List.
-  await page.route('https://store.example/discovery.json', (route) =>
-    route.fulfill({
-      json: {
-        ...sampleFeed,
-        trending: [...sampleFeed.trending].reverse(),
-      },
-    }),
-  )
+  posterWorks = false
   await page.reload()
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
-  await page.locator('#list').click()
-  await expect(page.locator('#results button')).toHaveCount(1)
-  await expect(page.locator('#results button').first()).toContainText('Project Hail Mary')
+  await expect(page.locator('#previewSignIn')).toBeVisible()
+  await expect(page.locator('#posterCredit')).toBeHidden()
+  await page.locator('#previewBrowse').click()
+  await expect(page.locator('#results button')).toHaveCount(12)
+  await expect(page.locator('#results')).toContainText('Hard Stop')
+  await expect(page.locator('#results')).not.toContainText('Project Hail Mary')
+  expect(untrustedRequests).toBe(0)
 })
 
 test('Most Popular tab, discovery tabs, filters, sorting, custom sign, and per-library settings work on Plex libraries', async ({

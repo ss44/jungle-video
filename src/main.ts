@@ -145,17 +145,24 @@ function bindBackdropClose(dialog: HTMLDialogElement) {
 
 async function start() {
   const brand = el<HTMLImageElement>('#loading .brand')
+  const roomView = el('#store')
+  const welcome = el('#welcome')
+  const loading = el('#loading')
   await Promise.all([
     ...['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
     brand.decode().catch(() => {}),
   ])
   const audio = new StoreAudio()
   const prefs = loadUiPrefs()
-  const covers = await loadCovers()
-  let collection: Collection = demo(covers)
-  let signedIn = false
-  const initialInvite = parseInviteHash(location.hash)
-  if (initialInvite) history.replaceState(null, '', location.pathname + location.search)
+  const returning = location.hash === '#plex-return'
+  const previewSignal = AbortSignal.timeout(returning ? 600 : 3000)
+  const snapshot = await loadDiscoverySnapshot(previewSignal)
+  const featured =
+    snapshot && !returning ? await discoveryCollection(snapshot, previewSignal) : undefined
+  let collection: Collection = featured ?? demo(await loadCovers())
+  let invite = parseInviteHash(location.hash)
+  if (invite) history.replaceState(null, '', location.pathname + location.search)
+  el('#posterCredit').hidden = !featured
 
   const context = canvas.getContext('webgl2', {
     antialias: true,
@@ -223,6 +230,7 @@ async function start() {
   }
 
   function openClerkPick(excludeId?: number) {
+    if (!collection.connection) return
     const pool = collection.order.filter((id) => {
       const item = collection.items[id]
       if (!item) return false
@@ -289,34 +297,11 @@ async function start() {
   showShoppers(showPeople)
   people.onclick = () => showShoppers(!showPeople)
 
-  function swapPreLogin(next: Collection) {
-    if (signedIn) {
-      next.dispose()
-      return
-    }
-    store?.dispose()
-    collection.dispose()
-    collection = next
-    library.setCollection(next)
-    if (context) {
-      scale = 1
-      resize()
-      store = createStore(collection, brand, redraw)
-      reset()
-    }
-  }
-  function loadPreLoginDiscovery() {
-    if (location.hash === '#plex-return') return
-    void loadDiscoverySnapshot().then((snapshot) => {
-      if (!snapshot || signedIn) return
-      if (!snapshot.trending.length && !snapshot.comingSoon.length) return
-      swapPreLogin(discoveryCollection(snapshot))
-    })
-  }
   function setupPlex() {
     setupAccount(
       (next) => {
-        signedIn = true
+        roomView.classList.remove('demo-preview')
+        welcome.hidden = true
         el<HTMLDialogElement>('#travel').close()
         clerkDialog.close()
         store?.dispose()
@@ -331,7 +316,11 @@ async function start() {
           initialGenre = spot?.genre
           if (spot) faceShelf(spot.aisle, spot.shelf)
           else jump(next.floor.firstOccupied())
-        } else library.browse(false)
+        } else if (!invite) library.browse(false)
+        if (invite) {
+          library.setInvite(invite)
+          invite = undefined
+        }
       },
       (changed) => {
         library.update(changed)
@@ -360,17 +349,23 @@ async function start() {
       },
     )
   }
-  if (!context) {
+  function openStore() {
     setupPlex()
-    loadPreLoginDiscovery()
-    if (initialInvite) library.setInvite(initialInvite)
-    el('#loading p').textContent = 'Enable WebGL 2 for the 3D store, or browse the catalog here.'
-    el('#store').classList.add('no-webgl')
+    welcome.hidden = !!collection.connection
+    loading.hidden = true
+  }
+  if (!context) {
+    roomView.classList.add('no-webgl')
+    el('#previewHint').hidden = true
+    el('#previewFallback').hidden = false
+    const previewBrowse = el('#previewBrowse')
+    previewBrowse.hidden = false
+    previewBrowse.onclick = () => library.browse(false)
     el('#account').addEventListener('close', () => {
-      if (!library.active()) library.browse(false)
+      if (collection.connection && !library.active()) library.browse(false)
     })
     el('.brand').onclick = () => library.browse(false)
-    if (!library.active()) library.browse(false)
+    openStore()
     return
   }
 
@@ -487,23 +482,18 @@ async function start() {
   const travelCanvas = el<HTMLCanvasElement>('#travel canvas')
   const destinationList = el('#destinations')
   bindBackdropClose(travel)
-  function teleportToShelf(
-    targetAisle: number,
-    targetShelf: number,
-    demoMode: boolean,
-    category?: string,
-  ) {
+  function teleportToShelf(targetAisle: number, targetShelf: number, category: string) {
     travel.close()
     audio.playEffect('teleport')
     jump(targetAisle)
     selectedCategory = category
     if (targetShelf && store) {
       const room = store.room(targetAisle)
-      const rack = demoMode ? store.plan(targetAisle).racks[targetShelf] : room.racks[targetShelf]
+      const rack = room.racks[targetShelf]
       if (rack) {
         yaw = rack.angle
         pitch = -0.16
-        const distance = demoMode ? 2.32 : 1.86
+        const distance = 1.86
         camera.position.set(
           room.x + rack.x + Math.sin(yaw) * distance,
           1.55,
@@ -542,28 +532,9 @@ async function start() {
     return primaryCategory(shelfItem)
   }
   function showMap() {
-    if (!store) return
-    const mapCtx = travelCanvas.getContext('2d')!
     const floor = collection.floor
-    if (!floor) {
-      destinationList.classList.remove('categories')
-      const plan = store.plan(0)
-      const origin = store.room(0)
-      const viewer = { x: camera.position.x - origin.x, z: camera.position.z - origin.z, angle: yaw }
-      drawMap(mapCtx, plan, viewer)
-      const buttons = plan.racks.map((rack, shelf) => {
-        const button = document.createElement('button')
-        const code = document.createElement('b')
-        code.textContent = rack.code
-        button.setAttribute('aria-label', rack.label)
-        button.append(code, rack.label)
-        button.onclick = () => teleportToShelf(0, shelf, true)
-        return button
-      })
-      destinationList.replaceChildren(...buttons)
-      if (!travel.open) travel.showModal()
-      return
-    }
+    const mapCtx = travelCanvas.getContext('2d')
+    if (!store || !floor || !mapCtx) return
     const categories = categoryDestinations(floor)
     if (!categories.length) {
       destinationList.replaceChildren()
@@ -603,7 +574,7 @@ async function start() {
       )
       button.append(name, count)
       button.onmouseenter = button.onfocus = () => renderPreview(cat)
-      button.onclick = () => teleportToShelf(cat.aisle, cat.shelf, false, cat.name)
+      button.onclick = () => teleportToShelf(cat.aisle, cat.shelf, cat.name)
       return button
     })
     destinationList.replaceChildren(...buttons)
@@ -634,6 +605,7 @@ async function start() {
     return store?.pick(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2))
   }
   function pickClerk(x: number, y: number) {
+    if (!collection.connection) return false
     updateCamera()
     return (
       store?.pickClerk(camera, new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)) ??
@@ -753,11 +725,13 @@ async function start() {
     if (library.active() || e.ctrlKey || e.altKey || e.metaKey) return
     const k = movementKey(e)
     if (e.key === '/') {
+      if (!collection.connection) return
       e.preventDefault()
       library.browse(false)
       return
     }
     if (k === 'm') {
+      if (!collection.connection) return
       e.preventDefault()
       initialGenre = undefined
       showMap()
@@ -840,8 +814,8 @@ async function start() {
       const openDialog = document.querySelector<HTMLDialogElement>('dialog[open]')
       openDialog?.close()
     }
-    if (pressed(2) && !library.active()) library.browse(false)
-    if (pressed(3) && !library.active()) showMap()
+    if (pressed(2) && collection.connection && !library.active()) library.browse(false)
+    if (pressed(3) && collection.connection && !library.active()) showMap()
     if (pressed(4) && !library.active()) el('#aislePrev').click()
     if (pressed(5) && !library.active()) el('#aisleNext').click()
 
@@ -953,13 +927,11 @@ async function start() {
   reset()
   frame(performance.now())
   // Start network timeouts after WebGL has finished compiling the initial scene.
-  setupPlex()
-  loadPreLoginDiscovery()
-  if (initialInvite) library.setInvite(initialInvite)
-  el('#loading').hidden = true
+  openStore()
 }
 
 start().catch((error) => {
   console.error(error)
   el('#loading p').textContent = 'Couldn’t open the store. Reload to try again.'
+  el('#loading progress').hidden = true
 })

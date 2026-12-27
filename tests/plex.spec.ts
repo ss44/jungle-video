@@ -70,7 +70,8 @@ test('Plex approval, server fallback, full search, page changes and sign out', a
   await page.locator('#library .close').click()
   await page.locator('#plex').click()
   await page.getByRole('button', { name: 'Sign out of Jungle Video' }).click()
-  await expect(page.locator('#plex')).toHaveText('Sign in with Plex')
+  await expect(page.locator('#previewSignIn')).toBeVisible()
+  await expect(page.locator('#search')).toBeHidden()
   expect(requests.some((r) => r.path.includes('Container-Start=200'))).toBe(true)
   expect(requests.some((r) => r.path.startsWith('/photo/:/transcode'))).toBe(true)
   for (const r of requests) {
@@ -490,7 +491,7 @@ test('remembered login restores the combined catalog and favorites, then sign ou
   await page.locator('#library .close').click()
   await page.locator('#plex').click()
   await page.locator('#signOut').click()
-  await expect(page.locator('#plex')).toHaveText('Sign in with Plex')
+  await expect(page.locator('#previewSignIn')).toBeVisible()
   expect(
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aisle95:plex:'))),
   ).toEqual([])

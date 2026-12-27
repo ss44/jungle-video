@@ -23,7 +23,6 @@ export type Collection = {
   accountName?: string
   restricted?: boolean
   discovery?: boolean
-  discoverySource?: string
   branding?: ServerBranding
   stableKey: (id: number) => string | undefined
   dispose: () => void
@@ -38,41 +37,14 @@ export type Collection = {
   | { connection?: undefined; items: (Movie | DiscoveryTitle)[]; floor?: undefined }
 )
 
-const preLoginListKey = 'aisle95:list'
-
-export function readPreLoginSaved(): Set<string> {
-  const saved = new Set<string>()
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(preLoginListKey) || '[]')
-    if (Array.isArray(raw)) {
-      for (const entry of raw) {
-        if (typeof entry === 'number' && Number.isInteger(entry) && catalog[entry]) {
-          saved.add('demo:' + entry)
-        } else if (typeof entry === 'string' && entry.trim()) {
-          saved.add(entry.trim())
-        }
-      }
-    }
-  } catch {}
-  return saved
-}
-
-export function writePreLoginSaved(saved: Set<string>) {
-  try {
-    if (!saved.size) localStorage.removeItem(preLoginListKey)
-    else localStorage.setItem(preLoginListKey, JSON.stringify([...saved]))
-  } catch {}
-}
-
 export function demo(art: Tape[]): Collection {
-  const saved = readPreLoginSaved()
   return {
     items: catalog,
     order: featured,
     label: 'New Releases',
     stableKey: (id) => (catalog[id] ? 'demo:' + id : undefined),
     tape: (id) => art[id]!,
-    saved,
+    saved: new Set(),
     dispose() {
       for (const { cover, spine } of art) {
         cover.dispose()
@@ -83,17 +55,13 @@ export function demo(art: Tape[]): Collection {
   }
 }
 
-function caseArt(item: Movie | DiscoveryTitle) {
+function caseArt(item: Movie, poster?: ImageBitmap) {
   const accent = colors[item.id % colors.length]!
-  const badge =
-    'category' in item
-      ? item.category === 'coming-soon'
-        ? 'COMING SOON'
-        : item.network
-          ? item.network.toUpperCase()
-          : 'TRENDING'
-      : undefined
   const cover = paint(320, 480, (c) => {
+    if (poster) {
+      c.drawImage(poster, 0, 0, 320, 480)
+      return
+    }
     const bg = c.createLinearGradient(0, 0, 170, 480)
     bg.addColorStop(0, '#182753')
     bg.addColorStop(1, '#081025')
@@ -101,14 +69,6 @@ function caseArt(item: Movie | DiscoveryTitle) {
     c.fillRect(0, 0, 320, 480)
     c.fillStyle = accent
     for (let i = 0; i < 3; i++) c.fillRect(18, 40 + i * 12, 284, 7)
-    if (badge) {
-      c.fillStyle = '#091631'
-      c.fillRect(18, 86, 284, 30)
-      c.font = '700 16px Barlow'
-      c.fillStyle = accent
-      c.textAlign = 'center'
-      c.fillText(badge, 160, 107, 272)
-    }
     c.fillStyle = accent
     c.font = '36px Anton'
     c.textAlign = 'center'
@@ -144,111 +104,43 @@ function caseArt(item: Movie | DiscoveryTitle) {
   return { cover, spine }
 }
 
-export function discoveryCollection(snapshot: DiscoverySnapshot): Collection {
-  const items: DiscoveryTitle[] = [...snapshot.trending, ...snapshot.comingSoon].map((item, id) => ({
-    ...item,
-    id,
-  }))
-  const order = items.map((item) => item.id)
-  const saved = readPreLoginSaved()
-  const art = new Map<number, Tape>()
-  const loaded = new Set<number>()
-  const users = new Map<number, number>()
-  const pending = new Map<number, { controller: AbortController; promise: Promise<boolean> }>()
-
-  function tape(id: number) {
-    if (!art.has(id)) {
-      const item = items[id]
-      if (!item) throw new Error(`Missing discovery item at slot ${id}`)
-      art.set(id, caseArt(item))
-    }
-    return art.get(id)!
-  }
-
-  function release(id: number) {
-    const job = pending.get(id)
-    if (job) {
-      job.controller.abort()
-      pending.delete(id)
-    }
-    const old = art.get(id)
-    old?.cover.dispose()
-    old?.spine.dispose()
-    art.delete(id)
-    loaded.delete(id)
-  }
-
-  function loadPoster(id: number, item: DiscoveryTitle): Promise<boolean> {
-    const existing = pending.get(id)
-    if (existing) return existing.promise
-    const controller = new AbortController()
-    const promise = (async () => {
-      if (!item.posterUrl) return false
-      const image = await fetchDiscoveryPoster(item.posterUrl, controller.signal).catch(() => undefined)
-      if (!image) return false
-      try {
-        if (controller.signal.aborted || items[id] !== item) return false
-        const current = tape(id)
-        const canvas = current.cover.image as HTMLCanvasElement
-        canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-        current.cover.needsUpdate = true
-        loaded.add(id)
-        return true
-      } finally {
-        image.close()
-      }
-    })().finally(() => {
-      if (pending.get(id)?.controller === controller) pending.delete(id)
-    })
-    pending.set(id, { controller, promise })
-    return promise
-  }
-
-  return {
-    items,
-    order,
-    label: 'Trending Now',
-    discovery: true,
-    discoverySource: snapshot.source,
-    saved,
-    stableKey: (id) => items[id]?.stableId,
-    tape,
-    dispose() {
-      const allIds = new Set([...art.keys(), ...pending.keys()])
-      allIds.forEach(release)
-      users.clear()
-    },
-    posters(ids, draw, signal) {
-      if (signal.aborted) return
-      const unique = [...new Set(ids)].filter((id) => items[id] !== undefined)
-      if (!unique.length) return
-      for (const id of unique) users.set(id, (users.get(id) ?? 0) + 1)
-      const queue = unique.filter((id) => !loaded.has(id) && items[id]?.posterUrl)
-      async function worker() {
-        while (queue.length && !signal.aborted) {
-          const id = queue.shift()!
-          const item = items[id]
-          if (!item?.posterUrl) continue
-          const ok = await loadPoster(id, item)
-          if (ok && !signal.aborted && items[id] === item) draw(id, tape(id))
+export async function discoveryCollection(
+  snapshot: DiscoverySnapshot,
+  signal: AbortSignal,
+): Promise<Collection | undefined> {
+  if (signal.aborted) return
+  const titles = [...snapshot.trending.slice(0, 10), ...snapshot.comingSoon.slice(0, 4)]
+  if (!titles.length) return
+  const downloaded = await Promise.all(
+    titles.map(async (item) => ({
+      item,
+      poster: item.posterUrl ? await fetchDiscoveryPoster(item.posterUrl, signal) : undefined,
+    })),
+  )
+  try {
+    if (signal.aborted) return
+    const ready = downloaded.flatMap(({ item, poster }) => (poster ? [{ item, poster }] : []))
+    if (ready.length < Math.min(titles.length, 12)) return
+    const items: DiscoveryTitle[] = ready.map(({ item }, id) => ({ ...item, id }))
+    const art = items.map((item, id) => caseArt(item, ready[id]?.poster))
+    return {
+      items,
+      order: items.map((item) => item.id),
+      label: 'Featured Tapes',
+      discovery: true,
+      saved: new Set(),
+      stableKey: (id) => items[id]?.stableId,
+      tape: (id) => art[id]!,
+      dispose() {
+        for (const { cover, spine } of art) {
+          cover.dispose()
+          spine.dispose()
         }
-      }
-      for (let i = 0; i < Math.min(4, queue.length); i++) void worker()
-      signal.addEventListener(
-        'abort',
-        () => {
-          for (const id of unique) {
-            const count = (users.get(id) ?? 0) - 1
-            if (count > 0) users.set(id, count)
-            else {
-              users.delete(id)
-              release(id)
-            }
-          }
-        },
-        { once: true },
-      )
-    },
+      },
+      posters() {},
+    }
+  } finally {
+    for (const { poster } of downloaded) poster?.close()
   }
 }
 

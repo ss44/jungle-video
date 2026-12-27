@@ -71,9 +71,13 @@ test('built CSP header enforces without console errors or violations', async ({ 
     }),
   )
   await page.goto(start)
-  await openCatalog(page)
-  await expect(page.locator('#results button')).toHaveCount(12)
-  await page.locator('#results button').first().click()
+  await expect(page.locator('#previewSignIn')).toBeVisible()
+  if (await page.locator('#previewBrowse').isVisible()) {
+    await openCatalog(page)
+    await page.locator('#results button').first().click()
+  } else {
+    await page.mouse.click(665, 415)
+  }
   await expect(page.locator('#inspect')).toBeVisible()
   await page.getByText('Flip case').click()
   await expect(page.locator('#case')).toHaveClass('flipped')
@@ -84,8 +88,15 @@ test('built CSP header enforces without console errors or violations', async ({ 
 test('inspect shortcuts ignore modifier keys and single-item navigation stays intact', async ({
   page,
 }) => {
-  await page.goto('file://' + resolve('dist/index.html'))
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 })
+  await mock(page, undefined, true)
+  await page.route('**/library/sections/1/all?*', (route) =>
+    route.fulfill({
+      json: { MediaContainer: { Metadata: [{ ratingKey: '10', title: 'Deep Signal' }] } },
+    }),
+  )
+  await page.locator('#authorize').click()
+  await page.getByText('Shared cinema', { exact: true }).click()
+  await expect(page.locator('#account')).toBeHidden()
   await page.keyboard.press('/')
   await page.getByRole('searchbox').fill('Deep Signal')
   await expect(page.locator('#results button')).toHaveCount(1)

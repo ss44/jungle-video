@@ -8,7 +8,6 @@ export type DiscoveryTitle = Movie & {
   mediaType: 'movie' | 'show'
   category: DiscoveryKind
   network?: string
-  releaseWindow?: string
   posterUrl?: string
   guids: string[]
   rank?: number
@@ -430,12 +429,14 @@ function safePosterUrl(url: unknown): string | undefined {
   if (typeof url !== 'string' || !url) return undefined
   try {
     const parsed = new URL(url, location.href)
-    if (
-      parsed.protocol === 'https:' ||
-      (parsed.origin === location.origin && parsed.protocol === 'http:')
-    ) {
-      return parsed.href
-    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return undefined
+    const tmdb =
+      parsed.origin === 'https://image.tmdb.org' &&
+      /^\/t\/p\/w342\/[a-z0-9]+\.jpg$/i.test(parsed.pathname)
+    const local =
+      parsed.origin === location.origin &&
+      /^\/posters\/[a-z0-9_-]+\.(?:jpg|png|webp)$/i.test(parsed.pathname)
+    if (tmdb || local) return parsed.href
   } catch {
     return undefined
   }
@@ -469,6 +470,7 @@ function parseTitle(raw: unknown, id: number, category: DiscoveryKind): Discover
   if (!raw || typeof raw !== 'object') return undefined
   const row = raw as Record<string, unknown>
   if (typeof row.title !== 'string' || !row.title.trim()) return undefined
+  if (typeof row.summary !== 'string' || !row.summary.trim()) return undefined
   const guids = Array.isArray(row.guids)
     ? row.guids
         .map((g) => (typeof g === 'string' ? normalizeGuid(g) : undefined))
@@ -496,15 +498,8 @@ function parseTitle(raw: unknown, id: number, category: DiscoveryKind): Discover
           : 'Movie',
     runtime: typeof row.runtime === 'string' ? row.runtime.trim() : '',
     rating: typeof row.rating === 'string' ? row.rating.trim() : '',
-    summary:
-      typeof row.summary === 'string' && row.summary.trim()
-        ? row.summary.trim()
-        : 'No synopsis available.',
+    summary: row.summary.trim(),
     network: typeof row.network === 'string' && row.network.trim() ? row.network.trim() : undefined,
-    releaseWindow:
-      typeof row.releaseWindow === 'string' && row.releaseWindow.trim()
-        ? row.releaseWindow.trim()
-        : undefined,
     posterUrl: safePosterUrl(row.posterUrl),
     guids,
     rank: typeof row.rank === 'number' && Number.isFinite(row.rank) ? row.rank : undefined,
@@ -552,8 +547,9 @@ export function parseDiscoverySnapshot(data: unknown): DiscoverySnapshot | undef
 }
 
 export async function loadDiscoverySnapshot(
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<DiscoverySnapshot | undefined> {
+  if (signal.aborted) return undefined
   if (liveSnapshot) return liveSnapshot
   // Never attempt network fetches from portable offline file:// builds.
   if (
@@ -562,16 +558,15 @@ export async function loadDiscoverySnapshot(
   )
     return undefined
   try {
-    const timeout = AbortSignal.timeout(4500)
-    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     const response = await fetch('./discovery.json', {
-      signal: combined,
+      signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       headers: { Accept: 'application/json' },
     })
     if (!response.ok) return undefined
     const parsed = parseDiscoverySnapshot(await response.json().catch(() => null))
+    if (signal.aborted) return undefined
     if (parsed) liveSnapshot = parsed
     return parsed
   } catch {
@@ -699,22 +694,23 @@ export function matchPopularInLibrary(
 }
 
 export async function fetchDiscoveryPoster(url: string, signal: AbortSignal) {
+  if (signal.aborted) return undefined
   const safe = safePosterUrl(url)
   if (!safe) return undefined
   try {
     const response = await fetch(safe, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
       headers: { Accept: 'image/*' },
     })
     if (!response.ok) return undefined
     const blob = await response.blob()
     const mime = (blob.type.split(';')[0] ?? '').trim().toLowerCase()
-    if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(mime)) return undefined
+    if (signal.aborted || !/^image\/(jpeg|png|webp)$/.test(mime)) return undefined
     return await createImageBitmap(blob)
   } catch {
-    signal.throwIfAborted()
     return undefined
   }
 }

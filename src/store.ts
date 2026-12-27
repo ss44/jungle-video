@@ -723,7 +723,7 @@ function buildAisle(
       0.418,
       3.2,
       0.327,
-      art.marquee(collection.discovery ? 'TRENDING PICKS' : 'STAFF PICKS', true),
+      art.marquee(collection.discovery ? 'FEATURED PICKS' : 'STAFF PICKS', true),
     )
     const demoSectionRacks = plan.racks.slice(1)
     function section(

@@ -94,7 +94,7 @@ header > * {
   width: 100%;
 }
 #loading .brand {
-  width: min(280px, 75vw);
+  width: min(336px, 80vw);
 }
 header nav {
   flex-shrink: 0;
@@ -197,6 +197,65 @@ kbd {
   justify-content: center;
   align-items: center;
   background: #0b1328;
+  gap: 12px;
+}
+#loading p {
+  margin: 0;
+  color: #e6eaf6;
+  font-weight: 600;
+}
+#store.demo-preview .plex-controls,
+.no-webgl #touchControls {
+  display: none;
+}
+#welcome {
+  position: absolute;
+  right: 32px;
+  bottom: 30px;
+  width: min(340px, calc(100vw - 48px));
+  padding: 20px;
+  background: #0b1428f2;
+  border: var(--line);
+  border-top: 3px solid var(--gold);
+  border-radius: 16px;
+  box-shadow: 0 10px 32px #02051180;
+}
+#welcome h1 {
+  font-size: clamp(19px, 2.1vw, 26px);
+  line-height: 1.15;
+}
+#welcome p {
+  margin: 8px 0 14px;
+  color: #d6ddee;
+}
+#welcome .plex-cta {
+  width: 100%;
+  min-height: 48px;
+  font-size: 17px;
+}
+#previewBrowse,
+#posterCredit {
+  display: inline-flex;
+  color: #c7d4ee;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#previewBrowse {
+  margin-top: 8px;
+  min-height: 44px;
+}
+#posterCredit {
+  display: block;
+  margin-top: 10px;
+  width: fit-content;
+  font-size: 13px;
+}
+.no-webgl {
+  background: #0b1328;
+}
+.no-webgl #welcome {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
 }
 #loading[hidden],
 #field[hidden],
@@ -429,6 +488,22 @@ h1 {
   .brand {
     width: 148px;
   }
+  #welcome {
+    right: 16px;
+    bottom: 20px;
+    width: min(320px, calc(100vw - 148px));
+    padding: 12px;
+  }
+  .no-webgl #welcome {
+    width: min(320px, calc(100vw - 32px));
+  }
+  #welcome .plex-cta {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+  #welcome .plex-cta svg {
+    display: none;
+  }
   nav {
     gap: 6px;
   }
@@ -528,16 +603,11 @@ h1 {
     transition: none;
   }
 }
-.no-webgl header {
-  z-index: 1;
-}
-.no-webgl #loading p {
-  text-align: center;
-  padding: 0 26px;
-}
 #plex,
 #authorize,
-#watch {
+#watch,
+#welcome .plex-cta,
+.actions .plex-cta {
   border-radius: 12px;
   background: var(--gold);
   color: #10192d;
@@ -555,7 +625,9 @@ h1 {
 }
 #plex:hover,
 #authorize:hover,
-#watch:hover {
+#watch:hover,
+#welcome .plex-cta:hover,
+.actions .plex-cta:hover {
   background: #ffdf75;
 }
 #plex svg {
@@ -1064,10 +1136,6 @@ h1 {
 #dismissNotice:hover {
   background: #26375a;
 }
-.no-webgl #loading progress {
-  display: none;
-}
-
 #aisles #openDirectory {
   width: auto;
   gap: 4px;
