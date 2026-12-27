@@ -601,17 +601,7 @@ export function getPopularFeed(snapshot?: DiscoverySnapshot): {
   }
 }
 
-export function matchPopularInLibrary(
-  items: PlexMovie[],
-  order: number[],
-  snapshot?: DiscoverySnapshot,
-): {
-  matches: PopularMatch[]
-  guidMatches: number
-  titleMatches: number
-  fallbackUsed: boolean
-  source: string
-} {
+export function popularityLookup(snapshot?: DiscoverySnapshot) {
   const feed = getPopularFeed(snapshot)
   const guidRank = new Map<string, { rank: number; type: 'movie' | 'show' }>()
   const titleYearRank = new Map<string, { rank: number; type: 'movie' | 'show' }>()
@@ -629,14 +619,7 @@ export function matchPopularInLibrary(
   index(feed.movies, 'movie')
   index(feed.shows, 'show')
 
-  const matched: PopularMatch[] = []
-  let guidMatches = 0
-  let titleMatches = 0
-  const matchedIds = new Set<number>()
-
-  for (const id of order) {
-    const item = items[id]
-    if (!item) continue
+  function lookup(item: PlexMovie): PopularMatch | undefined {
     let bestRank: number | undefined
     let matchedBy: PopularMatch['matchedBy'] | undefined
 
@@ -660,11 +643,39 @@ export function matchPopularInLibrary(
       }
     }
     if (bestRank !== undefined && matchedBy) {
-      matched.push({ id, rank: bestRank, matchedBy, score: item.ratingScore })
-      matchedIds.add(id)
-      if (matchedBy === 'guid') guidMatches++
-      else titleMatches++
+      return { id: item.id, rank: bestRank, matchedBy, score: item.ratingScore }
     }
+    return undefined
+  }
+  return { lookup, source: feed.source }
+}
+
+export function matchPopularInLibrary(
+  items: PlexMovie[],
+  order: number[],
+  snapshot?: DiscoverySnapshot,
+): {
+  matches: PopularMatch[]
+  guidMatches: number
+  titleMatches: number
+  fallbackUsed: boolean
+  source: string
+} {
+  const { lookup, source } = popularityLookup(snapshot)
+  const matched: PopularMatch[] = []
+  let guidMatches = 0
+  let titleMatches = 0
+  const matchedIds = new Set<number>()
+
+  for (const id of order) {
+    const item = items[id]
+    if (!item) continue
+    const match = lookup(item)
+    if (!match) continue
+    matched.push({ ...match, id })
+    matchedIds.add(id)
+    if (match.matchedBy === 'guid') guidMatches++
+    else titleMatches++
   }
 
   matched.sort((a, b) => a.rank - b.rank || (b.score ?? 0) - (a.score ?? 0))
@@ -690,7 +701,7 @@ export function matchPopularInLibrary(
     }
   }
 
-  return { matches: matched, guidMatches, titleMatches, fallbackUsed, source: feed.source }
+  return { matches: matched, guidMatches, titleMatches, fallbackUsed, source }
 }
 
 export async function fetchDiscoveryPoster(url: string, signal: AbortSignal) {

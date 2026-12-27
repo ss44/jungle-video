@@ -1,16 +1,16 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { AisleDetail } from './aisle-detail'
+import { bakeStaticGeometry } from './batches'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import * as art from './art'
 import { shoppers, type ShopperObstacle } from './shoppers'
 import { dressClerk } from './clerk'
 import { featured } from './catalog'
 import type { Collection } from './collection'
-import { matchPopularInLibrary } from './discovery'
+import { createPopularityIndex } from './popularity'
 import {
   alphabetical,
   caseStep,
-  categories,
   columns,
   crossingZ,
   demoSize,
@@ -18,7 +18,6 @@ import {
   fixtures,
   laneX,
   plankBaseY,
-  primaryCategory,
   rackSize,
   returnsDesk,
   rowHeight,
@@ -39,15 +38,13 @@ import {
   floorPlan,
   popcornStations,
   popcornStationSize,
-  selectPopularPosters,
   type DemoFloorplanStyle,
   type DemoSection,
   type Plan,
 } from './layout'
-import type { PlexMovie } from './plex'
 import { drawMap, guide } from './wayfinding'
 
-type Paint = string | T.Texture
+type Paint = string | T.Texture | T.MeshBasicMaterial
 const pi = Math.PI
 const ink = '#07132b',
   blue = '#153582',
@@ -84,44 +81,6 @@ function surfaces(brand: HTMLImageElement, server?: string) {
   }
 }
 
-function bakeStaticGeometry(scene: T.Group) {
-  // Bake static geometry into one draw call per material. Keep the individual
-  // cases, poster frames and shelves for precise picking and occlusion tests.
-  scene.updateMatrixWorld(true)
-  const batches = new Map<T.MeshBasicMaterial, T.BufferGeometry[]>()
-  scene.traverse((obj) => {
-    if (!(obj instanceof T.Mesh) || obj.material.transparent) return
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone()
-    geo.applyMatrix4(obj.matrixWorld)
-    const normal = geo.attributes.normal
-    const position = geo.attributes.position
-    if (normal && position) {
-      const colors = new Float32Array(normal.count * 3)
-      for (let i = 0; i < normal.count; i++) {
-        const height = position.getY(i)
-        const amount =
-          (1 - 0.61 * Math.abs(normal.getX(i)) - 0.58 * Math.max(0, -normal.getY(i))) *
-          (0.46 + 0.54 * Math.min(1, height / 1.35))
-        colors.fill(amount, i * 3, i * 3 + 3)
-      }
-      geo.setAttribute('color', new T.BufferAttribute(colors, 3))
-      obj.material.vertexColors = true
-    }
-    let list = batches.get(obj.material)
-    if (!list) {
-      list = []
-      batches.set(obj.material, list)
-    }
-    list.push(geo)
-    obj.visible = false
-  })
-  batches.forEach((parts, mat) => {
-    const merged = mergeGeometries(parts)
-    for (const part of parts) part.dispose()
-    if (merged) scene.add(new T.Mesh(merged, mat))
-  })
-}
-
 function disposeGroup(group: T.Object3D, retained: WeakSet<T.Texture>) {
   const materials = new Set<T.Material>()
   const geometry = new Set<T.BufferGeometry>()
@@ -136,81 +95,6 @@ function disposeGroup(group: T.Object3D, retained: WeakSet<T.Texture>) {
   for (const resource of [...materials, ...geometry, ...textures]) resource.dispose()
   group.clear()
 }
-
-function createPopularityIndex(collection: Collection) {
-  const featuredRank = new Map<number, number>(featured.map((id, idx) => [id, idx]))
-  let cacheKey = ''
-  let popularRank = new Map<number, number>()
-  let byCategory = new Map<string, number[]>()
-
-  function ensureFresh() {
-    if (!collection.floor) return
-    const revSum = collection.floor.revisions.reduce((sum, rev) => sum + (rev ?? 0), 0)
-    const nextKey = `${collection.order.length}:${revSum}`
-    if (nextKey === cacheKey) return
-    cacheKey = nextKey
-    popularRank = new Map()
-    byCategory = new Map()
-    const matched = matchPopularInLibrary(collection.items, collection.order)
-    for (const entry of matched.matches) popularRank.set(entry.id, entry.rank)
-    for (const id of collection.order) {
-      const item = collection.items[id]
-      if (!item) continue
-      const cat = primaryCategory(item)
-      let list = byCategory.get(cat)
-      if (!list) {
-        list = []
-        byCategory.set(cat, list)
-      }
-      list.push(id)
-    }
-  }
-
-  function score(id: number): number {
-    const item = collection.items[id]
-    if (!item) return -1
-    if (collection.floor) {
-      const plexItem = item as PlexMovie
-      const rank = popularRank.get(id)
-      const rankScore = rank !== undefined ? 10000 - rank : 0
-      const ratingScore = (plexItem.ratingScore ?? 0) * 10
-      const activityScore = (plexItem.watched ? 1 : 0) + (plexItem.lastViewedAt ? 0.5 : 0)
-      return rankScore + ratingScore + activityScore
-    }
-    if (collection.discovery && 'category' in item) {
-      if (item.rank !== undefined) return 10000 - item.rank
-      return item.category === 'trending' ? 5000 : 1000
-    }
-    const idx = featuredRank.get(id)
-    return idx !== undefined ? 100 - idx : 10
-  }
-
-  return {
-    forAisle(aisleItems: PlexMovie[], count: number) {
-      ensureFresh()
-      if (!aisleItems.length || count <= 0) return []
-      const candidates: number[] = []
-      for (const cat of categories(aisleItems)) {
-        const list = byCategory.get(cat)
-        if (list) candidates.push(...list)
-      }
-      const source = candidates.length ? candidates : aisleItems.map((item) => item.id)
-      return selectPopularPosters(
-        source.filter((id) => collection.items[id] !== undefined),
-        score,
-        count,
-      )
-    },
-    forSection(sectionIds: number[], count: number) {
-      if (count <= 0) return []
-      const validSection = sectionIds.filter((id) => collection.items[id] !== undefined)
-      const validFallback = collection.order.filter((id) => collection.items[id] !== undefined)
-      return selectPopularPosters(validSection, score, count, Math.random, validFallback)
-    },
-  }
-}
-
-type PopularityIndex = ReturnType<typeof createPopularityIndex>
 
 function isWallSlotBlockedByRack(wallIndex: number, wx: number, wz: number, racks: Plan['racks']) {
   for (const rack of racks) {
@@ -229,9 +113,8 @@ function isWallSlotBlockedByRack(wallIndex: number, wx: number, wz: number, rack
 function buildAisle(
   collection: Collection,
   shared: ReturnType<typeof surfaces>,
-  popularity: PopularityIndex,
+  popularity: ReturnType<typeof createPopularityIndex>,
   index: number,
-  detailed: boolean,
   plan: Plan,
   sections: DemoSection[],
   offset: { x: number; z: number },
@@ -243,7 +126,10 @@ function buildAisle(
   const clerkTargets: T.Mesh[] = []
   const blockers: T.Mesh[] = []
   const obstacles: ShopperObstacle[] = []
-  const wallPosterIds: number[] = []
+  const detail = collection.floor ? new AisleDetail(collection) : undefined
+  function sign(paint: () => T.Texture) {
+    return detail ? detail.sign(paint) : paint()
+  }
   function group(x: number, y: number, z: number, angle = 0) {
     const g = new T.Group()
     scene.add(g)
@@ -253,6 +139,7 @@ function buildAisle(
   }
   const room = group(0, 0, 0)
   function material(fill: Paint) {
+    if (fill instanceof T.MeshBasicMaterial) return fill
     if (!materials.has(fill))
       materials.set(
         fill,
@@ -329,27 +216,30 @@ function buildAisle(
   function wallPoster(wall: T.Group, x: number, y: number, id: number) {
     // Keep the back of the hover outline clear of the wall paneling.
     const frame = box(wall, x, y, 0.11, 1.28, 1.88, 0.06, ink)
-    if (!detailed) {
-      box(wall, x, y, 0.135, 1.19, 1.785, 0.02, art.colors[id % art.colors.length]!)
-      return
-    }
     frame.userData.id = id
     frame.userData.poster = true
     targets.push(frame)
-    wallPosterIds.push(id)
-    plane(wall, x, y, 0.141, 1.19, 1.785, collection.tape(id).cover)
+    if (detail) plane(wall, x, y, 0.1405, 1.19, 1.785, art.colors[id % art.colors.length]!)
+    const cover = detail ? detail.poster(id, frame) : collection.tape(id).cover
+    plane(wall, x, y, 0.141, 1.19, 1.785, cover)
     wash(wall, x, y - 0.02, 0.143, 1.2, 1.8, '#000322', 0.36, shade).rotation.z = pi
   }
   function tape(g: T.Group, id: number, x: number, y: number, z: number, spine = false, s = 1) {
-    if (!detailed) {
-      box(g, x, y + 0.325, z - 0.06, 0.43, 0.65, 0.12, art.colors[id % art.colors.length]!)
-      return
-    }
-    const cover = collection.tape(id)
     const w = (spine ? 0.133 : 0.432) * s,
       h = 0.649 * s,
       d = (spine ? 0.43 : 0.122) * s
     const body = box(g, x, y + h / 2, z - d / 2, w, h, d, '#141321', s === 1 ? plastic : cube)
+    if (detail)
+      plane(
+        g,
+        x,
+        y + h / 2,
+        z + 0.0005,
+        w - 0.014 * s,
+        h - 0.017 * s,
+        art.colors[id % art.colors.length]!,
+      )
+    const cover = detail ? detail.picture(id, body) : collection.tape(id)
     plane(g, x, y + h / 2, z + 0.001, w - 0.014 * s, h - 0.017 * s, spine ? cover.spine : cover.cover)
     if (!spine) {
       for (const side of [-1, 1]) {
@@ -403,7 +293,7 @@ function buildAisle(
       d / 2 + 0.002,
       w - 0.032,
       h - 0.022,
-      art.marquee(label, large, collection.floor ? 0.5 : 1),
+      sign(() => art.marquee(label, large, collection.floor ? 0.5 : 1)),
     )
     box(g, 0, y + h / 2 - 0.004, 0, w - 0.018, 0.014, d - 0.01, '#5878be')
   }
@@ -442,14 +332,13 @@ function buildAisle(
 
   const floor = collection.floor
   const items = floor?.contents(index) ?? []
-  const carpet = detailed ? guide(plan) : '#152551'
-  const map = detailed ? art.paint(768, 432, (c) => drawMap(c, plan)) : undefined
+  const carpet = sign(() => guide(plan))
+  const map = sign(() => art.paint(768, 432, (c) => drawMap(c, plan)))
   function wallMap(wall: T.Group, x: number) {
-    if (!map) return
     box(wall, x, 1.52, 0.13, 3.28, 1.88, 0.14, ink)
     plane(wall, x, 1.52, 0.204, 3.16, 1.78, map)
   }
-  if (map) {
+  {
     // Suspend the overhead directory board vertically from the ceiling on twin rods.
     const hanging = group(0, 0, 2.83)
     const signY = 3.12
@@ -473,15 +362,14 @@ function buildAisle(
   if (floor) {
     const half = spacing / 2
     const top = 4.12
+    plane(room, 0, -0.005, 0, spacing, depth, '#152551').rotation.x = -pi / 2
     plane(room, 0, 0, 0, spacing, depth, carpet).rotation.x = -pi / 2
     plane(room, 0, top, 0, spacing, depth, ceiling).rotation.x = pi / 2
     for (const x of [-3.2, 0, 3.2]) {
       for (const z of [-3, 1.2, 4.4]) {
         box(room, x, top - 0.07, z, 1, 0.08, 2, '#fffdea')
-        if (detailed) {
-          wash(room, x, top - 0.12, z, 3.5, 4.45, '#ffdeb4', 0.66, soft, true).rotation.x = pi / 2
-          wash(room, x, 0.002, z, 5.6, 6.2, '#ffeada', 0.095, soft, true).rotation.x = -pi / 2
-        }
+        wash(room, x, top - 0.12, z, 3.5, 4.45, '#ffdeb4', 0.66, soft, true).rotation.x = pi / 2
+        wash(room, x, 0.002, z, 5.6, 6.2, '#ffeada', 0.095, soft, true).rotation.x = -pi / 2
       }
     }
     const posterSlots: { wall: T.Group; x: number }[] = []
@@ -500,7 +388,7 @@ function buildAisle(
           wall.position.z - lane * Math.sin(angle),
           angle,
         )
-        if (detailed) header(sign, 'AISLE ' + exit.aisle, 2.25, 0.44, 3.12, 0.14, true)
+        header(sign, 'AISLE ' + exit.aisle, 2.25, 0.44, 3.12, 0.14, true)
         for (const side of [-1, 1]) box(sign, side * 0.86, 3.72, 0, 0.025, 0.8, 0.025, ink)
         continue
       }
@@ -578,14 +466,12 @@ function buildAisle(
             0.325,
             1,
             index * 29 + side * 11 + row * 7 + col * 3,
-            detailed,
+            true,
           )
         }
       }
       const sign = [category, detail].filter(Boolean).join(' · ') || 'Aisle ' + (index + 1)
-      if (detailed)
-        header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, rackSize.headerDepth, true)
-      else box(rack, 0, height + 0.143, 0, 3.24, 0.35, rackSize.headerDepth, ink)
+      header(rack, sign.toUpperCase(), 3.24, 0.35, height + 0.143, rackSize.headerDepth, true)
       box(rack, 0, height - 0.042, 0.348, 3.04, 0.018, 0.074, gold)
       if (!closedBack) {
         // Stock the exposed back of the shelving unit with concessions and a marquee sign.
@@ -604,7 +490,7 @@ function buildAisle(
               0.325,
               1,
               index * 31 + side * 13 + row * 5 + col * 3 + 1,
-              detailed,
+              true,
             )
           }
         }
@@ -796,7 +682,7 @@ function buildAisle(
               0.42,
               0.82,
               secIdx * 17 + j * 7 + col * 3,
-              detailed,
+              true,
             )
           }
         }
@@ -836,17 +722,20 @@ function buildAisle(
       wash(desk, 0, 2.42, returnsDesk.z - demoSize / 2 + 0.17, 3.4, 0.85, 'white', 1, logo)
     }
   }
-  bakeStaticGeometry(scene)
+  bakeStaticGeometry(scene, new Set([...targets, ...blockers, ...clerkTargets]))
 
   scene.position.set(offset.x, 0, offset.z)
   scene.updateMatrixWorld(true)
+  scene.traverse((o) => {
+    o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false
+  })
   return {
     scene,
     targets,
     clerkTargets,
     blockers,
     obstacles,
-    ids: detailed ? [...new Set([...wallPosterIds, ...items.map((item) => item.id)])] : [],
+    detail,
   }
 }
 
@@ -878,14 +767,19 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     ...shared.concessions,
     shared.popcornSign,
   ])
+  if (!floor) {
+    for (const id of collection.order) {
+      const pair = collection.tape(id)
+      retained.add(pair.cover)
+      retained.add(pair.spine)
+    }
+  }
   const parts = new Map<
     number,
     {
       part: ReturnType<typeof buildAisle>
       revision: number
-      detailed: boolean
       last: boolean
-      controller: AbortController
     }
   >()
   let targets: T.Mesh[] = [],
@@ -895,8 +789,8 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
   function unload(i: number) {
     const entry = parts.get(i)!
     scene.remove(entry.part.scene)
+    entry.part.detail?.release()
     disposeGroup(entry.part.scene, retained)
-    entry.controller.abort()
     parts.delete(i)
   }
   let center = 0
@@ -906,12 +800,6 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     center = floor ? (layout.at(x, z) ?? center) : 0
     center = T.MathUtils.clamp(center, 0, count - 1)
     let changed = false
-    for (const i of parts.keys()) {
-      if (Math.abs(i - center) > 2 || i >= count) {
-        unload(i)
-        changed = true
-      }
-    }
     // Limit real covers to the current room and one neighbor, even at bends.
     const neighbors = [center - 1, center + 1].filter((i) => i >= 0 && i < count)
     function distance(i: number) {
@@ -922,30 +810,34 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     for (let i = Math.max(0, center - 2); i <= Math.min(count - 1, center + 2); i++) {
       const old = parts.get(i)
       const offset = layout.rooms[i]!
-      const detailed = i === center || (i === closest && distance(i) <= 8)
+      const detailed =
+        i === center || (i === closest && distance(i) <= (old?.part.detail?.active ? 10.5 : 10))
       const revision = floor?.revisions[i] ?? 0
       const last = i === count - 1
-      if (old && old.revision === revision && old.detailed === detailed && old.last === last) continue
-      const part = buildAisle(collection, shared, popularity, i, detailed, plan(i), sections, offset)
-      const controller = new AbortController()
-      if (detailed) {
-        const ids = floor ? part.ids : collection.order
-        for (const id of ids) {
-          const pair = collection.tape(id)
-          retained.add(pair.cover)
-          retained.add(pair.spine)
+      if (old && old.revision === revision && old.last === last) {
+        if (old.part.detail && old.part.detail.active !== detailed) {
+          if (detailed) old.part.detail.activate(redraw)
+          changed = true
         }
-        collection.posters(ids, redraw, controller.signal)
+        continue
       }
-      // Register the replacement first so unchanged covers keep their textures.
+      const part = buildAisle(collection, shared, popularity, i, plan(i), sections, offset)
+      if (detailed) part.detail?.activate(redraw)
       if (old) unload(i)
-      parts.set(i, { part, revision, detailed, last, controller })
+      parts.set(i, { part, revision, last })
       scene.add(part.scene)
       changed = true
     }
+    // Register incoming owners before dropping distant detail or whole rooms.
+    for (const [i, { part }] of parts) {
+      if (Math.abs(i - center) > 2 || i >= count) {
+        unload(i)
+        changed = true
+      } else if (i !== center && (i !== closest || distance(i) > 10.5)) part.detail?.release()
+    }
     if (changed) {
       const loaded = [...parts.values()]
-      targets = loaded.flatMap(({ part }) => part.targets)
+      targets = loaded.flatMap(({ part }) => (part.detail && !part.detail.active ? [] : part.targets))
       clerkTargets = loaded.flatMap(({ part }) => part.clerkTargets)
       blockers = loaded.flatMap(({ part }) => part.blockers)
       obstacles = loaded.flatMap(({ part }) => part.obstacles)
@@ -959,11 +851,11 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
   )
   highlight.visible = false
   scene.add(highlight)
-  const ray = new T.Raycaster()
+  const ray = new T.Raycaster(undefined, undefined, 0, 7.5)
   function pick(camera: T.Camera, screen: T.Vector2) {
     ray.setFromCamera(screen, camera)
     const hit = ray.intersectObjects(targets, false)[0]
-    if (!hit || hit.distance > 7.5) return
+    if (!hit) return
     const bar = ray.intersectObjects(blockers, false)[0]
     if (bar && bar.distance < hit.distance) return
     return hit.object as T.Mesh
@@ -972,7 +864,7 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     if (!clerkTargets.length) return false
     ray.setFromCamera(screen, camera)
     const hit = ray.intersectObjects(clerkTargets, false)[0]
-    if (!hit || hit.distance > 7.5) return false
+    if (!hit) return false
     const bar = ray.intersectObjects(blockers, false)[0]
     if (bar && bar.distance < hit.distance) return false
     return true
@@ -1029,6 +921,19 @@ export function createStore(collection: Collection, brand: HTMLImageElement, red
     move,
     dispose,
     setSign,
+    updatePosters(changed: Set<number>) {
+      popularity.update(changed)
+      for (const entry of parts.values()) {
+        if (entry.part.detail?.includes(changed)) entry.revision = -1
+      }
+    },
+    prepare(position: T.Vector3) {
+      if (parts.get(center)?.part.detail?.advance(position, redraw)) return true
+      for (const [index, { part }] of parts) {
+        if (index !== center && part.detail?.advance(position, redraw)) return true
+      }
+      return false
+    },
     room,
     plan,
     animate(dt: number, position: T.Vector3, show: boolean) {

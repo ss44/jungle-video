@@ -1,3 +1,4 @@
+import { batchJoints } from './batches'
 import * as T from 'three'
 import { resolveShopperPosition, type Room, type ShopperObstacle } from './layout'
 export type { ShopperObstacle }
@@ -361,6 +362,10 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
   }
 
   const actors = routes.map(person)
+  batchJoints(people, new T.MeshLambertMaterial({ flatShading: true, vertexColors: true }))
+  box.dispose()
+  round.dispose()
+  for (const material of palette.values()) material.dispose()
   return (
     dt: number,
     camera: T.Vector3,
