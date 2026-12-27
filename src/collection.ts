@@ -16,6 +16,7 @@ export type Collection = {
   server?: string
   label: string
   tape: (id: number) => Tape
+  largeCover?: (id: number, width: 320 | 416, signal: AbortSignal, redraw: () => void) => Tape['cover']
   saved: Set<string>
   remember?: boolean
   saveList?: boolean
@@ -55,9 +56,10 @@ export function demo(art: Tape[]): Collection {
   }
 }
 
-function caseArt(item: Movie, poster?: ImageBitmap) {
+function coverArt(item: Movie, width: number, poster?: ImageBitmap) {
   const accent = colors[item.id % colors.length]!
-  const cover = paint(320, 480, (c) => {
+  return paint(width, width * 1.5, (c) => {
+    c.scale(width / 320, width / 320)
     if (poster) {
       c.drawImage(poster, 0, 0, 320, 480)
       return
@@ -88,7 +90,12 @@ function caseArt(item: Movie, poster?: ImageBitmap) {
     c.fillStyle = '#fff'
     c.fillText('VHS    /    ' + (item.year || 'JUNGLE VIDEO'), 160, 440)
   })
-  const spine = paint(80, 400, (c) => {
+}
+
+function spineArt(item: Movie, width: number) {
+  const accent = colors[item.id % colors.length]!
+  return paint(width, width * 5, (c) => {
+    c.scale(width / 80, width / 80)
     c.fillStyle = '#10182d'
     c.fillRect(0, 0, 80, 400)
     c.fillStyle = accent
@@ -101,7 +108,21 @@ function caseArt(item: Movie, poster?: ImageBitmap) {
     c.font = '36px Anton'
     c.fillText(item.title.toUpperCase(), 0, 0, 340)
   })
-  return { cover, spine }
+}
+
+function caseArt(item: Movie, poster?: ImageBitmap) {
+  const cover = coverArt(item, poster ? 320 : 160, poster)
+  let spine: Tape['spine'] | undefined
+  return {
+    cover,
+    get spine() {
+      return (spine ??= spineArt(item, poster ? 80 : 40))
+    },
+    dispose() {
+      cover.dispose()
+      spine?.dispose()
+    },
+  }
 }
 
 export async function discoveryCollection(
@@ -132,15 +153,34 @@ export async function discoveryCollection(
       stableKey: (id) => items[id]?.stableId,
       tape: (id) => art[id]!,
       dispose() {
-        for (const { cover, spine } of art) {
-          cover.dispose()
-          spine.dispose()
-        }
+        for (const pair of art) pair.dispose()
       },
       posters() {},
     }
   } finally {
     for (const { poster } of downloaded) poster?.close()
+  }
+}
+
+// A server may return an original instead of a thumbnail. Retain enough
+// detail for inspection without keeping a multi-megabyte file per case.
+async function inspectionSource(blob: Blob, image: ImageBitmap, signal: AbortSignal) {
+  if (signal.aborted) return null
+  const limit = 512 * 1024
+  if (blob.size <= limit) return blob
+  const canvas = document.createElement('canvas')
+  canvas.width = 416
+  canvas.height = 624
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    return !signal.aborted && small && small.size <= limit ? small : null
+  } catch {
+    return null
+  } finally {
+    canvas.width = 0
   }
 }
 
@@ -160,8 +200,9 @@ export function plexCollection(
   const type = connection.sections.every((section) => section.type === 'show') ? 'show' : 'movie'
   const floor = new Floor(type, slots)
   const items = floor.items
-  const art = new Map<number, Tape>()
-  const loaded = new Set<number>()
+  const art = new Map<number, ReturnType<typeof caseArt>>()
+  const loaded = new Map<number, Blob | null>()
+  const enlarged = new Map<number, Set<Tape['cover']>>()
   const users = new Map<number, number>()
   const pending = new Map<number, { controller: AbortController; promise: Promise<boolean> }>()
   function tape(id: number) {
@@ -178,26 +219,75 @@ export function plexCollection(
       job.controller.abort()
       pending.delete(id)
     }
-    const old = art.get(id)
-    old?.cover.dispose()
-    old?.spine.dispose()
+    art.get(id)?.dispose()
+    const variants = enlarged.get(id)
+    variants?.forEach((texture) => texture.dispose())
+    variants?.clear()
+    enlarged.delete(id)
     art.delete(id)
     loaded.delete(id)
   }
+  function copyPoster(texture: Tape['cover'], source: CanvasImageSource) {
+    const canvas = texture.image as HTMLCanvasElement
+    const ctx = canvas.getContext('2d')!
+    ctx.save()
+    ctx.resetTransform()
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+    ctx.restore()
+    texture.needsUpdate = true
+  }
+
+  // Keep the compressed response while referenced. Only active close-ups
+  // need another decode, and all variants share the same network request.
+  function largeCover(id: number, width: 320 | 416, signal: AbortSignal, redraw: () => void) {
+    signal.throwIfAborted()
+    const item = items[id]
+    if (!item) throw new Error('Missing cover')
+    const texture = coverArt(item, width)
+    let variants = enlarged.get(id)
+    if (!variants) enlarged.set(id, (variants = new Set()))
+    variants.add(texture)
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (!variants.delete(texture)) return
+        texture.dispose()
+        if (!variants.size && enlarged.get(id) === variants) enlarged.delete(id)
+      },
+      { once: true },
+    )
+    const blob = loaded.get(id)
+    if (loaded.has(id)) copyPoster(texture, tape(id).cover.image)
+    if (blob) {
+      void createImageBitmap(blob)
+        .then((image) => {
+          try {
+            if (signal.aborted || items[id] !== item || enlarged.get(id) !== variants) return
+            copyPoster(texture, image)
+            redraw()
+          } finally {
+            image.close()
+          }
+        })
+        .catch(() => {})
+    }
+    return texture
+  }
+
   function loadPoster(id: number, item: PlexMovie): Promise<boolean> {
     const existing = pending.get(id)
     if (existing) return existing.promise
     const controller = new AbortController()
     const promise = (async () => {
-      const image = await getPoster(connection, item.thumb!, controller.signal).catch(() => undefined)
-      if (!image) return false
+      const result = await getPoster(connection, item.thumb!, controller.signal).catch(() => undefined)
+      if (!result) return false
+      const { image, blob } = result
       try {
+        const source = await inspectionSource(blob, image, controller.signal)
         if (controller.signal.aborted || items[id] !== item) return false
-        const current = tape(id)
-        const canvas = current.cover.image as HTMLCanvasElement
-        canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-        current.cover.needsUpdate = true
-        loaded.add(id)
+        copyPoster(tape(id).cover, image)
+        enlarged.get(id)?.forEach((texture) => copyPoster(texture, image))
+        loaded.set(id, source)
         return true
       } finally {
         image.close()
@@ -227,8 +317,9 @@ export function plexCollection(
     server: connection.server.name,
     label: 'All Libraries',
     tape,
+    largeCover,
     dispose() {
-      const allIds = new Set([...art.keys(), ...pending.keys()])
+      const allIds = new Set([...art.keys(), ...pending.keys(), ...enlarged.keys()])
       allIds.forEach(release)
       users.clear()
     },
@@ -244,6 +335,10 @@ export function plexCollection(
           const id = queue.shift()!
           const item = items[id]
           if (!item?.thumb) continue
+          if (loaded.has(id)) {
+            draw(id, tape(id))
+            continue
+          }
           const ok = await loadPoster(id, item)
           if (ok && !signal.aborted && items[id] === item) draw(id, tape(id))
         }

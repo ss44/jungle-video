@@ -330,7 +330,7 @@ h1 {
   align-items: flex-start;
   text-align: left;
 }
-#results img {
+#results canvas {
   display: block;
   width: 100%;
   border-radius: 5px;
@@ -402,6 +402,10 @@ h1 {
 .front {
   transform: translateZ(1.5em);
   background-size: cover;
+}
+#case canvas {
+  width: 100%;
+  height: 100%;
 }
 .front:after {
   content: '';

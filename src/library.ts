@@ -116,11 +116,12 @@ export function setupLibrary(
   function updateSaved() {
     const idKey = key(current)
     const active = idKey !== undefined && collection.saved.has(idKey)
-    const visibleSavedCount = collection.order.filter((id) => {
-      const k = key(id)
-      return k !== undefined && collection.saved.has(k)
-    }).length
-    const count = collection.connection ? collection.saved.size : visibleSavedCount
+    const count = collection.connection
+      ? collection.saved.size
+      : collection.order.filter((id) => {
+          const k = key(id)
+          return k !== undefined && collection.saved.has(k)
+        }).length
     el('#count').textContent = count ? String(count) : ''
     el('#save span').textContent = active ? 'In my list' : 'Add to list'
     el('#save').classList.toggle('saved', active)
@@ -158,13 +159,23 @@ export function setupLibrary(
     const prevDetail = detail
     detail = nextDetail
     current = id
-    const draw = () => {
-      const { cover, spine } = collection.tape(id)
-      el('.front').style.backgroundImage = 'url(' + cover.image.toDataURL('image/jpeg', 0.93) + ')'
-      el('.edge').style.backgroundImage = 'url(' + spine.image.toDataURL('image/jpeg', 0.92) + ')'
+    const tape = collection.tape(id)
+    // Inspectors own the high-resolution front. Copy shared canvases so a
+    // second view can never move the original out of its current parent.
+    const front = el('.front')
+    const edge = el('.edge')
+    const large = collection.largeCover?.(id, 416, nextDetail.signal, () => {})
+    function display(parent: HTMLElement, source: HTMLCanvasElement) {
+      const canvas = document.createElement('canvas')
+      canvas.width = source.width
+      canvas.height = source.height
+      canvas.getContext('2d')?.drawImage(source, 0, 0)
+      parent.replaceChildren(canvas)
     }
-    draw()
-    collection.posters([id], draw, nextDetail.signal)
+    if (large) front.replaceChildren(large.image)
+    else display(front, tape.cover.image)
+    display(edge, tape.spine.image)
+    collection.posters([id], () => {}, nextDetail.signal)
     prevDetail?.abort()
     el('.back strong').textContent = el('#inspect h1').textContent = m.title
     updateLocation(id)
@@ -355,9 +366,12 @@ export function setupLibrary(
   let displayed: number[] = []
   let matches: number[] = []
 
-  function renderResults(changed?: Set<number>) {
-    const results = el('#results')
-    const query = input.value.trim().toLowerCase()
+  let candidates: number[] = []
+  let searchMatches: number[] = []
+  let displayedTab: LibraryTab | undefined
+  let thumbnails = new Map<number, HTMLCanvasElement>()
+
+  function filteredOrder() {
     let bannerText = ''
     popularMap.clear()
 
@@ -433,10 +447,9 @@ export function setupLibrary(
     const collectionFilter =
       collection.connection && activeTab !== 'collections' ? collectionSelect.value : ''
 
-    let ids = baseIds.filter((id) => {
+    const ids = baseIds.filter((id) => {
       const m = collection.items[id]
       if (!m) return false
-      if (activeTab !== 'list' && query && !haystack(m).includes(query)) return false
       if (collection.connection && activeTab !== 'list' && isPlexMovie(m)) {
         if (mediaFilter !== 'all' && m.type !== mediaFilter) return false
         if (watchedFilter === 'unwatched' && (m.watched || m.offset > 0)) return false
@@ -459,7 +472,6 @@ export function setupLibrary(
       sortMode === 'category-asc'
     if (collection.connection && activeTab !== 'list' && !preserveSpecialOrder) {
       const plexItems = collection.items
-      ids = [...ids]
       if (sortMode === 'title-asc') {
         ids.sort((a, b) => alphabetical(plexItems[a]?.title ?? '', plexItems[b]?.title ?? ''))
       } else if (sortMode === 'title-desc') {
@@ -476,6 +488,23 @@ export function setupLibrary(
     discoveryBanner.textContent = bannerText
     discoveryBanner.hidden = !bannerText
 
+    return ids
+  }
+
+  // The tab, filters and sort order stay fixed while typing or paging.
+  function renderResults(changed?: Set<number>, reuse = false) {
+    const results = el('#results')
+    if (!reuse) candidates = filteredOrder()
+    const query = activeTab === 'list' ? '' : input.value.trim().toLowerCase()
+    const ids = query ? searchMatches : candidates
+    if (query) {
+      let count = 0
+      for (const id of candidates) {
+        const item = collection.items[id]
+        if (item && haystack(item).includes(query)) ids[count++] = id
+      }
+      ids.length = count
+    }
     const pages = Math.ceil(ids.length / pageSize)
     page = Math.max(0, Math.min(pages - 1, page))
     const visible = ids.slice(page * pageSize, (page + 1) * pageSize)
@@ -485,31 +514,43 @@ export function setupLibrary(
     el<HTMLButtonElement>('#gridNext').disabled = page === pages - 1
     matches = ids
     if (
-      changed &&
+      (reuse || changed) &&
+      grid &&
+      visible.length > 0 &&
+      displayedTab === activeTab &&
+      activeTab !== 'popular' &&
       visible.length === displayed.length &&
-      visible.every((id, i) => id === displayed[i] && !changed.has(id))
+      visible.every((id, i) => id === displayed[i] && !changed?.has(id))
     )
       return
+    displayedTab = activeTab
     displayed = visible
     const prevGrid = grid
     const nextGrid = new AbortController()
     grid = nextGrid
     results.replaceChildren()
-    const images = new Map<number, HTMLImageElement>()
+    const previous = thumbnails
+    const images = new Map<number, HTMLCanvasElement>()
+    thumbnails = images
     const draw = (id: number) => {
       const img = images.get(id)
       if (!img) return
-      img.src = collection.tape(id).cover.image.toDataURL('image/jpeg', 0.87)
+      img.getContext('2d')?.drawImage(collection.tape(id).cover.image, 0, 0, img.width, img.height)
     }
     visible.forEach((id) => {
       const item = collection.items[id]
       if (!item) return
       const button = document.createElement('button')
       button.dir = 'auto'
-      const img = new Image()
+      const existing = changed?.has(id) ? undefined : previous.get(id)
+      const img = existing ?? document.createElement('canvas')
       images.set(id, img)
-      draw(id)
-      img.alt = ''
+      if (!existing) {
+        img.width = 160
+        img.height = 240
+        img.setAttribute('aria-hidden', 'true')
+        draw(id)
+      }
       button.append(img, item.title)
       if (isPlexMovie(item)) {
         const pop = activeTab === 'popular' ? popularMap.get(id) : undefined
@@ -617,11 +658,11 @@ export function setupLibrary(
   el('#next').onclick = () => skip(1)
   el('#gridPrev').onclick = () => {
     page--
-    renderResults()
+    renderResults(undefined, true)
   }
   el('#gridNext').onclick = () => {
     page++
-    renderResults()
+    renderResults(undefined, true)
   }
   for (const control of [
     sortSelect,
@@ -642,14 +683,19 @@ export function setupLibrary(
     if (inspect.open) return
     detail?.abort()
     detail = undefined
+    el('.front').replaceChildren()
+    el('.edge').replaceChildren()
     order = collection.order
-    if (library.open && activeTab === 'list') renderResults()
+    if (library.open && (activeTab === 'list' || activeTab === 'picks')) renderResults()
   }
   library.onclose = () => {
     if (library.open) return
     grid?.abort()
     grid = undefined
     displayed = []
+    thumbnails.clear()
+    candidates = matches = []
+    searchMatches = []
     directory.replaceChildren()
     el('#results').replaceChildren()
   }
@@ -694,7 +740,7 @@ export function setupLibrary(
   el('#list').onclick = () => browse(true)
   input.oninput = () => {
     page = 0
-    renderResults()
+    renderResults(undefined, true)
   }
   updateSaved()
   return {
@@ -726,6 +772,9 @@ export function setupLibrary(
       grid?.abort()
       grid = undefined
       displayed = []
+      thumbnails.clear()
+      candidates = matches = []
+      searchMatches = []
       if (inspect.open) inspect.close()
       collection = next
       current = next.order[0] ?? 0

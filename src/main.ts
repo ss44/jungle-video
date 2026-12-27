@@ -24,6 +24,7 @@ import {
   Move,
 } from 'lucide'
 import * as T from 'three'
+import { WalkingResolution } from './resolution'
 import { loadCovers } from './art'
 import { setupAccount } from './account'
 import { StoreAudio } from './audio'
@@ -314,7 +315,7 @@ async function start() {
         collection = next
         library.setCollection(next)
         if (context) {
-          scale = 1
+          resolution = new WalkingResolution()
           resize()
           store = createStore(collection, brand, redraw)
           const spot = next.floor ? randomGenreSpot(next.floor) : undefined
@@ -335,6 +336,7 @@ async function start() {
       (changed) => {
         library.update(changed)
         if (!context || !store) return
+        store.updatePosters(changed)
         if (hover) highlight()
         if (travel.open) showMap()
         const floor = collection.floor
@@ -388,17 +390,18 @@ async function start() {
   let hoverClerk = false
   let hintWidth = 0,
     hintHeight = 0
-  let scale = 1
+  let resolution = new WalkingResolution()
 
   function resize() {
     if (!innerWidth || !innerHeight) return
     camera.aspect = innerWidth / innerHeight
     camera.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2 * Math.atan(0.97 / camera.aspect)), 55, 80)
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(
-      scale * Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)),
+    renderer.setDrawingBufferSize(
+      innerWidth,
+      innerHeight,
+      resolution.scale * Math.min(2, devicePixelRatio, Math.sqrt(3800000 / innerWidth / innerHeight)),
     )
-    renderer.setSize(innerWidth, innerHeight, false)
     redraw()
   }
   function sync(walking = false) {
@@ -831,8 +834,9 @@ async function start() {
   let last = 0,
     lastShopperFrame = 0,
     rafId = 0
-  let samples = 0,
-    elapsed = 0
+  // Bootstrap draws synchronously. Redraw requests during a frame are
+  // consumed by its one successor, including aisle and resolution changes.
+  let rendering = true
   let tourAngle = 0
 
   function walkPreview(dt: number) {
@@ -847,14 +851,13 @@ async function start() {
   }
 
   function needsLoop() {
-    if (contextLost || document.hidden) return false
+    if (contextLost || document.hidden || library.active()) return false
     if (dirty) return true
-    if (library.active()) return false
     if (!collection.connection) return !prefs.reducedMotion || showPeople
     return showPeople || keys.size > 0 || joy.lengthSq() > 0 || gamepadsConnected > 0
   }
   schedule = () => {
-    if (rafId || !needsLoop()) return
+    if (rendering || rafId || !needsLoop()) return
     last = performance.now()
     rafId = requestAnimationFrame(frame)
   }
@@ -882,7 +885,7 @@ async function start() {
     redraw()
   })
 
-  function walkPlayer(dt: number) {
+  function walkPlayer(dt: number, interval: number) {
     const gp = pollGamepad()
     if (library.active()) {
       if (hover || hoverClerk || keys.size || joy.lengthSq()) {
@@ -911,42 +914,33 @@ async function start() {
       )
       if (collection.floor) {
         sync(true)
-        elapsed += dt
-        if (++samples === 12) {
-          const fps = elapsed > 0 ? samples / elapsed : 60
-          const next = T.MathUtils.clamp(
-            scale + (fps < 20 ? -0.25 : fps < 32 ? -0.1 : fps > 52 ? 0.05 : 0),
-            0.55,
-            1,
-          )
-          if (next !== scale) {
-            scale = next
-            resize()
-          }
-          samples = elapsed = 0
-        }
+        if (resolution.sample(interval)) resize()
       }
     }
   }
 
   function frame(t: number) {
     rafId = 0
-    if (contextLost || document.hidden) return
-    const dt = Math.max(0, Math.min(0.06, (t - last) / 1000))
+    if (contextLost || document.hidden) {
+      rendering = false
+      return
+    }
+    rendering = true
+    const interval = Math.max(0, (t - last) / 1000)
+    const dt = Math.min(0.06, interval)
     last = t
-    if (collection.connection) walkPlayer(dt)
+    if (collection.connection) walkPlayer(dt, interval)
     else if (!prefs.reducedMotion && !library.active()) walkPreview(dt)
-    if (!library.active() && showPeople && t - lastShopperFrame >= 1000 / 30) {
-      store?.animate(Math.max(0, Math.min(0.12, (t - lastShopperFrame) / 1000)), camera.position, true)
-      lastShopperFrame = t
-      dirty = true
-    }
-    if (dirty && store) {
-      store.animate(0, camera.position, showPeople)
+    const shoppersDue = showPeople && t - lastShopperFrame >= 1000 / 30 - 0.5
+    if (!library.active() && (dirty || shoppersDue) && store) {
+      const step = shoppersDue ? Math.min(0.12, (t - lastShopperFrame) / 1000) : 0
+      if (shoppersDue) lastShopperFrame = t
+      store.animate(step, camera.position, showPeople)
       updateCamera()
+      dirty = store.prepare(camera.position)
       renderer.render(store.scene, camera)
-      dirty = false
     }
+    rendering = false
     if (needsLoop()) rafId = requestAnimationFrame(frame)
   }
 

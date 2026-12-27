@@ -743,7 +743,13 @@ export async function getPoster(connection: Connection, thumb: string, signal: A
       const blob = await response.blob()
       const mime = (blob.type.split(';')[0] ?? '').trim().toLowerCase()
       if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(mime)) continue
-      return await createImageBitmap(blob)
+      signal.throwIfAborted()
+      const image = await createImageBitmap(blob)
+      if (signal.aborted) {
+        image.close()
+        signal.throwIfAborted()
+      }
+      return { image, blob }
     } catch {
       signal.throwIfAborted()
     }

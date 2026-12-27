@@ -18,7 +18,8 @@
 ## Performance Budgets (Opt-In Diagnostics & Benchmarks)
 
 - **Startup:** Demo store ready in `< 2.5s` on desktop (`< 4s` software WebGL).
-- **Large libraries (`tests/benchmark.spec.ts`):** First aisle usable before import completes; bounded loaded aisles (`≤ 5` rooms in memory, `≤ 2` detailed cover-art rooms); adaptive pixel ratio scales cleanly down to `0.55` under sustained `< 32 FPS` walking.
+- **Large libraries** should open the first aisle before import completes. Keep at most five rooms loaded and two with active case art. The opt-in benchmark checks for one render per frame and peak estimated 2D textures below 65 MiB.
+- **Adaptive resolution** can lower the scale to `0.55` when walking below 32 FPS. At 25 FPS or higher, a trial that fails to improve cadence by 6% restores the previous scale.
 - **Idle CPU/GPU:** Zero `requestAnimationFrame` loops when idle (shoppers hidden or dialog open or tab hidden or Catalog-only mode active).
 
 ## Regression Triage Checklist

@@ -24,6 +24,12 @@ if (process.env.AISLE_BENCHMARK === '1') {
               release = gl.deleteTexture
             const sizes = new Map<WebGLTexture, number>()
             let peak = 0
+            const clear = gl.clear
+            let renders = 0
+            gl.clear = function (mask) {
+              renders++
+              clear.call(this, mask)
+            }
             function memory() {
               return [...sizes.values()].reduce((n, x) => n + x, 0) / 1048576
             }
@@ -42,7 +48,7 @@ if (process.env.AISLE_BENCHMARK === '1') {
               release.call(this, texture)
             }
             Object.assign(window, {
-              measure: () => ({ peak, resident: memory() }),
+              measure: () => ({ peak, resident: memory(), renders }),
               resetPeak: () => {
                 peak = 0
               },
@@ -78,21 +84,53 @@ if (process.env.AISLE_BENCHMARK === '1') {
           await expect(page.locator('#catalogStatus')).toHaveText(size + ' titles', { timeout: 90000 })
           const completeMs = Math.round(performance.now() - start)
           await page.keyboard.down('d')
-          const walkingFps = 24000 / (await frames(24))
+          const pacing = await page.evaluate(async (cross) => {
+            const times: number[] = []
+            const measure = () => (window as any).measure().renders as number
+            let last = measure()
+            let maxRenders = 0
+            const label = document.querySelector('#aisles span')
+            do {
+              const t = await new Promise<number>(requestAnimationFrame)
+              const count = measure()
+              maxRenders = Math.max(maxRenders, count - last)
+              if (count > last) times.push(t)
+              last = count
+            } while (times.length < 25 || (cross && !label?.textContent?.includes('Aisle 2 /')))
+            const gaps = times
+              .slice(1)
+              .map((t, i) => t - times[i]!)
+              .sort((a, b) => a - b)
+            return {
+              walkingFps: +((1000 * gaps.length) / (times.at(-1)! - times[0]!)).toFixed(1),
+              p95Ms: +gaps[Math.floor(gaps.length * 0.95)]!.toFixed(1),
+              worstMs: +gaps.at(-1)!.toFixed(1),
+              maxRenders,
+            }
+          }, size > 10)
           await page.keyboard.up('d')
+          expect(pacing.maxRenders).toBe(1)
           if (size > 10) {
-            // Exercise the near/far boundary as well as moving the whole window.
-            await page.keyboard.down('d')
-            await expect(page.locator('#aisles span')).toContainText('Aisle 2 /', { timeout: 60000 })
-            await page.keyboard.up('d')
             for (let j = 0; j < 6; j++) {
               await page.locator('#aisleNext').evaluate((e) => e.click())
               await frames(2)
             }
           }
-          const { peak, resident } = await page.evaluate(() => (window as any).measure())
+          // Wait for the progressive upload queue to drain before reporting
+          // resident memory. Two frames alone can sample a half-painted room.
+          const { peak, resident } = await page.evaluate(async () => {
+            let idle = 0
+            let previous = (window as any).measure()
+            while (idle < 2) {
+              await new Promise(requestAnimationFrame)
+              const sample = (window as any).measure()
+              idle = sample.renders === previous.renders ? idle + 1 : 0
+              previous = sample
+            }
+            return previous
+          })
           expect(resident).toBeGreaterThan(1)
-          expect(peak).toBeLessThan(125)
+          expect(peak).toBeLessThan(65)
           const session = await page.context().newCDPSession(page)
           await session.send('HeapProfiler.collectGarbage')
           const heap = (await session.send('Runtime.getHeapUsage')).usedSize / 1048576
@@ -102,7 +140,7 @@ if (process.env.AISLE_BENCHMARK === '1') {
               size,
               firstMs,
               completeMs,
-              walkingFps: +walkingFps.toFixed(1),
+              ...pacing,
               peak: +peak.toFixed(1),
               resident: +resident.toFixed(1),
               heap: +heap.toFixed(1),
