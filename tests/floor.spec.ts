@@ -168,6 +168,47 @@ test('a shopper turns away from a blocking shelf and continues to the next stop'
   expect(Math.hypot(shopper.position.x - next[0], shopper.position.z - next[1])).toBeLessThan(0.06)
 })
 
+test('shoppers turn around before meeting head-on and keep walking', () => {
+  const scene = new T.Scene()
+  const animate = shoppers(scene, new T.Texture())
+  const layout = new Layout(() => 0)
+  layout.extend(1)
+  const room = layout.rooms[0]
+  const [left, right, other] =
+    scene.children[0]?.children.slice(-3).map((zone) => zone.children[0]) ?? []
+  if (!room || !left || !right || !other) throw Error('Missing shoppers or room')
+
+  // Send the first two shoppers toward the same browsing spot from opposite sides.
+  room.racks = [{ x: 0, z: -1.45, angle: 0 }]
+  left.position.set(-1.7, 0, 0)
+  right.position.set(1.7, 0, 0)
+  other.position.set(4, 0, 5)
+  left.rotation.y = Math.PI / 2
+  right.rotation.y = -Math.PI / 2
+  const camera = new T.Vector3(12, 1.55, 12)
+  const separation = () => left.position.distanceTo(right.position)
+  let closest = separation()
+  let lastGap = closest
+  let turnFrames = 0
+
+  for (let frame = 0; frame < 75; frame++) {
+    const leftYaw = left.rotation.y
+    const rightYaw = right.rotation.y
+    animate(1 / 30, camera, true, layout.rooms, 0, 1)
+    const gap = separation()
+    closest = Math.min(closest, gap)
+    if (gap === lastGap && left.rotation.y !== leftYaw && right.rotation.y !== rightYaw) turnFrames++
+    lastGap = gap
+  }
+
+  expect(closest).toBeLessThan(3)
+  expect(closest).toBeGreaterThan(1.15)
+  expect(turnFrames).toBeGreaterThan(3)
+  expect(Math.sin(left.rotation.y)).toBeLessThan(-0.2)
+  expect(Math.sin(right.rotation.y)).toBeGreaterThan(0.2)
+  expect(separation()).toBeGreaterThan(closest + 1)
+})
+
 test('titles are grouped by primary category and sorted alphabetically within each category', () => {
   const floor = new Floor('movie')
   const mixed = [

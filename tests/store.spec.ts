@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test'
-import { openCatalog } from './catalog'
 import { mock } from './plex-mock'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -171,7 +170,7 @@ test('can still browse and inspect movies without WebGL', async ({ page }) => {
   await mock(page, undefined, true)
   await page.locator('#authorize').click()
   await page.getByText('Shared cinema', { exact: true }).click()
-  await openCatalog(page)
+  await expect(page.locator('#library')).toBeVisible()
   await page.locator('#results button').first().click()
   await expect(page.locator('#inspect h1')).toHaveText('Feature 1')
   await page.getByText('Flip case').click()

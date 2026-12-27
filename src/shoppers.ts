@@ -33,6 +33,42 @@ export const routes: Stop[][] = [
   ],
 ]
 
+type ActorState = {
+  room: Room | undefined
+  worldX: number
+  worldZ: number
+  vx: number
+  vz: number
+  plan: (camera: T.Vector3, room: Room | undefined) => void
+  step: (dt: number, obstacles: ShopperObstacle[], peers: ActorState[]) => void
+}
+
+const shopperClearance = 1.15
+const lookAhead = 0.8
+const retreatOffsets = [0, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2]
+
+function shopperInPath(actor: ActorState, vx: number, vz: number, peers: ActorState[]) {
+  return peers.some((peer) => {
+    if (peer === actor || peer.room !== actor.room) return false
+    const dx = peer.worldX - actor.worldX
+    const dz = peer.worldZ - actor.worldZ
+    if (dx * vx + dz * vz <= 0) return false
+
+    // Project both shoppers forward and test their closest approach.
+    const relativeX = vx - peer.vx
+    const relativeZ = vz - peer.vz
+    const closing = dx * relativeX + dz * relativeZ
+    if (closing <= 0) return false
+    const time = Math.min(lookAhead, closing / (relativeX ** 2 + relativeZ ** 2))
+    return (dx - relativeX * time) ** 2 + (dz - relativeZ * time) ** 2 < shopperClearance ** 2
+  })
+}
+
+function angleTo(from: number, to: number) {
+  const turn = to - from
+  return Math.atan2(Math.sin(turn), Math.cos(turn))
+}
+
 export function shoppers(scene: T.Scene, shadow: T.Texture) {
   const people = new T.Group()
   scene.add(people)
@@ -76,19 +112,6 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
   ] as const
   const heights = [1, 0.94, 1.05] as const
   const first = Math.floor(Math.random() * cast.length)
-
-  type ActorState = {
-    worldX: number
-    worldZ: number
-    active: boolean
-    step: (
-      dt: number,
-      camera: T.Vector3,
-      room: Room | undefined,
-      obstacles: ShopperObstacle[],
-      peers: ActorState[],
-    ) => void
-  }
 
   function person(route: Stop[], index: number): ActorState {
     const [role, skin, hair, shirt, pants, accent] = cast[(first + 2 * index) % cast.length]!
@@ -191,12 +214,15 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
       wait = start[3],
       retreatTime = 0,
       retreatAngle = 0,
+      pivot = false,
       stride = 0,
       speed = 0,
       browsePhase = index * 1.7,
       inspectMode = index % 2 === 0
     root.rotation.y = start[2]
     const scratchPos = { x: 0, z: 0 }
+    const moveRate = 0.72 + index * 0.05
+    let look = start[2]
 
     function nextStop() {
       stop = (stop + 1) % route.length
@@ -204,22 +230,35 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
       inspectMode = !inspectMode
     }
 
+    function retreat(angle: number, turnFirst: boolean) {
+      if (retreatTime <= 0) nextStop()
+      retreatAngle = angle
+      retreatTime = 1.1
+      pivot = turnFirst
+    }
+
     const state: ActorState = {
+      room: undefined,
       worldX: start[0],
       worldZ: start[1],
-      active: false,
-      step(dt, camera, room, obstacles, peers) {
+      vx: 0,
+      vz: 0,
+      plan(camera, room) {
         zone.visible = !!room
-        state.active = !!room
+        state.vx = state.vz = 0
+        if (state.room !== room) {
+          retreatTime = 0
+          pivot = false
+        }
+        state.room = room
         if (!room) return
-        if (zone.position.x !== room.x || zone.position.z !== room.z) retreatTime = 0
         zone.position.set(room.x, 0, room.z)
 
         // Generate a room-aware target near generated racks or fallback base route.
         const currentStop = route[stop]!
         let tx = currentStop[0],
-          tz = currentStop[1],
-          look = currentStop[2]
+          tz = currentStop[1]
+        look = currentStop[2]
         const rackTarget = room.racks[stop % room.racks.length]
         if (rackTarget && stop % 2 === 0) {
           const standDist = 1.45
@@ -231,10 +270,10 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
         const dx = tx - root.position.x,
           dz = tz - root.position.z,
           d = Math.hypot(dx, dz)
-        const wx = room.x + root.position.x,
-          wz = room.z + root.position.z
-        const camDx = wx - camera.x,
-          camDz = wz - camera.z,
+        state.worldX = room.x + root.position.x
+        state.worldZ = room.z + root.position.z
+        const camDx = state.worldX - camera.x,
+          camDz = state.worldZ - camera.z,
           camDist = Math.hypot(camDx, camDz)
 
         // Close-range camera avoidance: smoothly step aside before hiding if very close.
@@ -246,43 +285,40 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
           avoidX += (camDx / camDist) * push
           avoidZ += (camDz / camDist) * push
         }
-        // Shopper-to-shopper separation so actors never walk through each other.
-        for (const peer of peers) {
-          if (peer === state || !peer.active) continue
-          const pdx = wx - peer.worldX
-          const pdz = wz - peer.worldZ
-          const pd = Math.hypot(pdx, pdz)
-          if (pd > 0.01 && pd < 1.15) {
-            const sep = ((1.15 - pd) / 1.15) * 0.85
-            avoidX += (pdx / pd) * sep
-            avoidZ += (pdz / pd) * sep
-          }
-        }
-
-        const retreating = retreatTime > 0
-        const walking = retreating || d > 0.06 || Math.hypot(avoidX, avoidZ) > 0.12
-        const moveRate = 0.72 + index * 0.05
-        let vx = 0,
-          vz = 0
-        if (retreating) {
-          vx = Math.sin(retreatAngle) * moveRate
-          vz = Math.cos(retreatAngle) * moveRate
-          retreatTime -= dt
+        if (pivot && Math.abs(angleTo(root.rotation.y, retreatAngle)) > Math.PI / 4) return
+        let vx = avoidX,
+          vz = avoidZ
+        if (retreatTime > 0) {
+          vx += Math.sin(retreatAngle) * moveRate
+          vz += Math.cos(retreatAngle) * moveRate
         } else if (d > 0.06) {
           vx += (dx / d) * moveRate
           vz += (dz / d) * moveRate
-        }
-        vx += avoidX
-        vz += avoidZ
+        } else if (Math.hypot(vx, vz) <= 0.12) return
 
-        const vLen = Math.hypot(vx, vz)
-        if (vLen > moveRate) {
-          vx = (vx / vLen) * moveRate
-          vz = (vz / vLen) * moveRate
-        }
+        const scale = Math.max(1, Math.hypot(vx, vz) / moveRate)
+        state.vx = vx / scale
+        state.vz = vz / scale
+      },
+      step(dt, obstacles, peers) {
+        const { room, worldX: wx, worldZ: wz, vx, vz } = state
+        if (!room || dt <= 0) return
+        const retreating = retreatTime > 0
+        const walking = vx !== 0 || vz !== 0
+        let goal = walking ? Math.atan2(vx, vz) : pivot ? retreatAngle : look
 
-        let goal = walking && vLen > 0.05 ? Math.atan2(vx, vz) : look
-        if (walking && dt > 0) {
+        if (walking && shopperInPath(state, vx, vz, peers)) {
+          // Prefer retracing the approach, with room to turn aside if another shopper is behind.
+          const reverse = Math.atan2(-vx, -vz)
+          const offset = retreatOffsets.find((turn) => {
+            const angle = reverse + turn
+            return !shopperInPath(state, Math.sin(angle) * moveRate, Math.cos(angle) * moveRate, peers)
+          })
+          goal = reverse + (offset ?? 0)
+          retreat(goal, true)
+        } else if (walking) {
+          pivot = false
+          if (retreating) retreatTime -= dt
           scratchPos.x = wx + vx * dt
           scratchPos.z = wz + vz * dt
           const hit = resolveShopperPosition(scratchPos, obstacles)
@@ -295,19 +331,14 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
             // ends the retreat early so narrow aisles can't cause endless bouncing.
             if (retreating) retreatTime = 0
             else {
-              retreatAngle = Math.atan2(-vx, -vz)
-              retreatTime = 1.1
-              goal = retreatAngle
-              nextStop()
+              goal = Math.atan2(-vx, -vz)
+              retreat(goal, false)
             }
           }
-        } else if (!walking && (wait -= dt) <= 0) nextStop()
+        } else if (!pivot && (wait -= dt) <= 0) nextStop()
 
-        const turn = goal - root.rotation.y
-        root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5)
-        state.worldX = room.x + root.position.x
-        state.worldZ = room.z + root.position.z
-        const stepDist = Math.hypot(state.worldX - wx, state.worldZ - wz)
+        root.rotation.y += angleTo(root.rotation.y, goal) * Math.min(1, dt * 5)
+        const stepDist = Math.hypot(room.x + root.position.x - wx, room.z + root.position.z - wz)
         stride += stepDist * 5.65
         speed = T.MathUtils.damp(speed, stepDist > 0 ? 1 : 0, 9, dt)
 
@@ -344,7 +375,9 @@ export function shoppers(scene: T.Scene, shadow: T.Texture) {
     actors.forEach((actor, i) => {
       // Keep one actor in each adjacent aisle, recycling only the distant one.
       const index = count === 1 ? 0 : center - 1 + ((((i - center + 1) % 3) + 3) % 3)
-      actor.step(dt, camera, index >= 0 && index < count ? rooms[index] : undefined, obstacles, actors)
+      actor.plan(camera, index >= 0 && index < count ? rooms[index] : undefined)
     })
+    // Every shopper sees the same start-of-frame positions and intended movements.
+    for (const actor of actors) actor.step(dt, obstacles, actors)
   }
 }
