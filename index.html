@@ -5,8 +5,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1229" />
     <meta name="referrer" content="no-referrer" />
-    <title>Jungle Video</title>
-    <link rel="icon" href="/src/assets/mark.svg?inline" />
+    <title>Jungle Video | A 3D Video Store for Plex</title>
+    <meta
+      name="description"
+      content="Browse your Plex movies and TV shows in a retro 3D video rental store. Walk the aisles, flip VHS cases, and find your next watch."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://junglevideo.netlify.app/" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/src/assets/mark.svg?inline" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Jungle Video" />
+    <meta property="og:url" content="https://junglevideo.netlify.app/" />
+    <meta property="og:title" content="Jungle Video | A 3D Video Store for Plex" />
+    <meta
+      property="og:description"
+      content="Browse your Plex movies and TV shows in a retro 3D video rental store. Walk the aisles, flip VHS cases, and find your next watch."
+    />
+    <meta property="og:image" content="https://junglevideo.netlify.app/social-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Jungle Video’s neon-lit New Releases shelf full of VHS cases"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Jungle Video | A 3D Video Store for Plex" />
+    <meta
+      name="twitter:description"
+      content="Browse your Plex movies and TV shows in a retro 3D video rental store. Walk the aisles, flip VHS cases, and find your next watch."
+    />
+    <meta name="twitter:image" content="https://junglevideo.netlify.app/social-card.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Jungle Video’s neon-lit New Releases shelf full of VHS cases"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Jungle Video",
+        "url": "https://junglevideo.netlify.app/",
+        "mainEntity": {
+          "@type": "WebApplication",
+          "name": "Jungle Video",
+          "url": "https://junglevideo.netlify.app/",
+          "description": "Browse your Plex movies and TV shows in a retro 3D video rental store. Walk the aisles, flip VHS cases, and find your next watch.",
+          "applicationCategory": "EntertainmentApplication",
+          "image": "https://junglevideo.netlify.app/social-card.jpg"
+        }
+      }
+    </script>
   </head>
   <body>
     <main id="store" class="demo-preview">
@@ -90,30 +140,34 @@
         <div id="stick" aria-label="Move"><div></div></div>
         <span class="plex-controls">Drag to look · Tap a case</span>
       </div>
-      <section id="welcome" aria-labelledby="welcomeTitle" hidden>
-        <h1 id="welcomeTitle">Hey, movie lover.</h1>
+      <section id="welcome" aria-labelledby="welcomeTitle">
+        <h1 id="welcomeTitle">Your Plex library in a video store</h1>
         <p>
-          Come on in! Sign in to browse your Plex servers like it’s Friday night in the ’90s. Wander the
-          aisles check out some movies, and start playing them directly from here.
+          Browse your Plex movies and TV shows in a retro 3D video rental store. Walk the aisles, flip
+          VHS cases, and find your next watch.
         </p>
+        <noscript><p>Enable JavaScript to sign in with Plex and browse your library.</p></noscript>
         <p id="previewFallback" hidden>After signing in, you can browse your library in the catalog.</p>
-        <button id="previewSignIn" type="button" class="plex-cta">
+        <button id="previewSignIn" type="button" class="plex-cta" hidden>
           Sign in with Plex<i data-lucide="chevron-right"></i>
         </button>
-        <a
-          id="posterCredit"
-          href="https://www.themoviedb.org/"
-          target="_blank"
-          rel="noopener noreferrer"
-          hidden
-          >Cover art via TMDB</a
-        >
+        <footer class="welcome-links">
+          <a href="https://github.com/ss44/jungle-video">View on GitHub</a>
+          <a
+            id="posterCredit"
+            href="https://www.themoviedb.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+            >Cover art via TMDB</a
+          >
+        </footer>
       </section>
       <div id="notice" hidden>
         <span id="noticeText" role="status"></span>
         <button id="dismissNotice" type="button" aria-label="Dismiss" title="Dismiss">×</button>
       </div>
-      <div id="loading">
+      <div id="loading" hidden>
         <img class="brand" src="/src/assets/logo.svg?inline" alt="Jungle Video" />
         <p role="status">Opening the store…</p>
         <progress aria-label="Opening the store"></progress>

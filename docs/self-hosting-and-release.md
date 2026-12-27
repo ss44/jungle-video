@@ -12,7 +12,7 @@ npm run build
 npm run smoke
 ```
 
-Host `dist/index.html`, `dist/discovery.json`, and configure your web server with the headers from `netlify.toml` and the generated `Content-Security-Policy` in `dist/_headers`.
+Serve the files in `dist/` and configure your web server with the headers from `netlify.toml` and the generated `Content-Security-Policy` in `dist/_headers`. The canonical URL, sharing metadata, `robots.txt`, and sitemap point to the public Jungle Video site. Update those URLs if you want search engines to index your deployment separately.
 
 - Use **HTTPS** or **http://localhost** so Plex sign-in redirects and Web Crypto work cleanly.
 - If you host only static files without the identity helper, servers that block anonymous browser CORS on `/identity` can still be reached via Plex Relay or local HTTPS.

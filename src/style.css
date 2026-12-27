@@ -35,7 +35,8 @@ button {
     color 0.15s;
 }
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+a:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 3px;
 }
@@ -242,14 +243,16 @@ kbd {
   min-height: 48px;
   font-size: 17px;
 }
-#posterCredit {
-  display: block;
-  color: #c7d4ee;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  margin-top: 10px;
-  width: fit-content;
+.welcome-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
   font-size: 13px;
+}
+.welcome-links a {
+  color: #c7d4ee;
+  text-underline-offset: 3px;
 }
 .no-webgl #posterCredit {
   display: none;

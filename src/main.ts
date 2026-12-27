@@ -151,6 +151,9 @@ async function start() {
   const roomView = el('#store')
   const welcome = el('#welcome')
   const loading = el('#loading')
+  const previewSignIn = el<HTMLButtonElement>('#previewSignIn')
+  welcome.hidden = true
+  loading.hidden = false
   await Promise.all([
     ...['32px Anton', '32px Yellowtail', '600 16px Barlow'].map((font) => document.fonts.load(font)),
     brand.decode().catch(() => {}),
@@ -358,6 +361,7 @@ async function start() {
   }
   function openStore() {
     welcome.hidden = !!collection.connection
+    previewSignIn.hidden = false
     loading.hidden = true
     setupPlex()
   }

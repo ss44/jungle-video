@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openCatalog } from './catalog'
 import { mock } from './plex-mock'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +12,7 @@ async function openStore(page: Page) {
 
 test('Jungle Video branding works in the portable store and at narrow widths', async ({ page }) => {
   await openStore(page)
-  await expect(page).toHaveTitle('Jungle Video')
+  await expect(page).toHaveTitle('Jungle Video | A 3D Video Store for Plex')
   const home = page.locator('header .brand')
   const logo = home.locator('img')
   await expect(logo).toHaveJSProperty('complete', true)
@@ -22,7 +23,7 @@ test('Jungle Video branding works in the portable store and at narrow widths', a
 
   await page.setViewportSize({ width: 320, height: 720 })
   const favicon = await page
-    .locator('link[rel="icon"]')
+    .locator('link[rel="icon"][type="image/svg+xml"]')
     .evaluate((link) => (link as HTMLLinkElement).href)
   expect(favicon).not.toBe(wordmark)
   await expect(logo).toHaveJSProperty('currentSrc', favicon)
@@ -51,8 +52,8 @@ test('the welcome panel offers sign-in before guests can browse', async ({ page 
 test('the welcome screen gives a hands-free tour when motion is enabled', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openStore(page)
-  await expect(page.getByRole('heading', { name: 'Hey, movie lover.' })).toBeVisible()
-  await expect(page.locator('#welcome')).toContainText('browse your Plex servers')
+  await expect(page.getByRole('heading', { name: 'Your Plex library in a video store' })).toBeVisible()
+  await expect(page.locator('#welcome')).toContainText('Browse your Plex movies and TV shows')
   await expect(page.locator('#world')).toHaveJSProperty('inert', true)
   const before = await storeView(page)
   await expect.poll(() => storeView(page)).not.toEqual(before)
@@ -82,8 +83,7 @@ test('browse by genre, flip with the keyboard and navigate matches', async ({ pa
   await page.locator('#authorize').click()
   await page.getByText('Shared cinema', { exact: true }).click()
   await expect(page.locator('#account')).toBeHidden()
-  await page.getByRole('button', { name: 'Search titles' }).click()
-  await expect(page.getByRole('dialog', { name: 'Search titles' })).toBeVisible()
+  await openCatalog(page)
   await expect(page.locator('#results button')).toHaveCount(3)
   await page.getByRole('searchbox').fill('no matching title')
   await expect(page.getByText('No titles found. Try another title, genre or filter.')).toBeVisible()

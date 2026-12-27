@@ -11,7 +11,10 @@ function fail(message) {
 const htmlPath = resolve('dist/index.html')
 if (!existsSync(htmlPath)) fail('dist/index.html is missing. Run npm run build first.')
 const html = readFileSync(htmlPath, 'utf8')
-if (!html.includes('<canvas') || !html.includes('<title>Jungle Video</title>')) {
+if (
+  !html.includes('<canvas') ||
+  !html.includes('<title>Jungle Video | A 3D Video Store for Plex</title>')
+) {
   fail('dist/index.html appears incomplete or corrupted.')
 }
 if (/on(?:click|load|error|mouseover)\s*=/i.test(html.replace(/<script[\s\S]*?<\/script>/gi, ''))) {
